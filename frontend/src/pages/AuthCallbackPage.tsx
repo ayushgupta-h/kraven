@@ -1,8 +1,27 @@
+import type { AuthError } from "@supabase/supabase-js";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { AmbientBackdrop } from "@/components/chrome/AmbientBackdrop";
 import { apiFetch } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
+
+// Prevent React StrictMode / double-mounts from consuming the single-use PKCE verifier twice.
+const pendingExchanges = new Map<string, Promise<AuthError | null>>();
+
+function exchangeCodeOnce(code: string): Promise<AuthError | null> {
+  const existing = pendingExchanges.get(code);
+  if (existing) return existing;
+
+  const promise = supabase.auth
+    .exchangeCodeForSession(code)
+    .then(({ error }) => error)
+    .catch((err: unknown) =>
+      ({ message: err instanceof Error ? err.message : "auth_callback_failed" } as AuthError)
+    );
+
+  pendingExchanges.set(code, promise);
+  return promise;
+}
 
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
@@ -14,20 +33,34 @@ export default function AuthCallbackPage() {
       const params = new URLSearchParams(window.location.search);
       const errMsg = params.get("error_description") || params.get("error");
       if (errMsg) {
-        navigate(`/auth?error=${encodeURIComponent(errMsg)}`, { replace: true });
+        if (!cancelled) {
+          navigate(`/auth?error=${encodeURIComponent(errMsg)}`, { replace: true });
+        }
         return;
       }
 
       const code = params.get("code");
       if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) {
+        const exchangeError = await exchangeCodeOnce(code);
+        const {
+          data: { session: postExchangeSession },
+        } = await supabase.auth.getSession();
+
+        if (exchangeError && !postExchangeSession) {
           if (!cancelled) {
-            navigate(`/auth?error=${encodeURIComponent(error.message || "auth_callback_failed")}`, {
-              replace: true,
-            });
+            navigate(
+              `/auth?error=${encodeURIComponent(exchangeError.message || "auth_callback_failed")}`,
+              { replace: true }
+            );
           }
           return;
+        }
+      } else if (window.location.hash.includes("access_token=")) {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const access_token = hashParams.get("access_token");
+        const refresh_token = hashParams.get("refresh_token");
+        if (access_token && refresh_token) {
+          await supabase.auth.setSession({ access_token, refresh_token });
         }
       }
 

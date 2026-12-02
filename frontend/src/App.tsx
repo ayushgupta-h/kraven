@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { CustomCursor } from "./components/chrome/CustomCursor";
 import { MotionProvider } from "./components/chrome/MotionProvider";
 import { Navbar } from "./components/chrome/Navbar";
@@ -19,6 +19,20 @@ import RoadmapPage from "./pages/RoadmapPage";
 import SettingsPage from "./pages/SettingsPage";
 import TrackerPage from "./pages/TrackerPage";
 
+function LandingOrCallback() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  if (
+    params.has("code") ||
+    params.has("error") ||
+    params.has("error_description") ||
+    location.hash.includes("access_token=")
+  ) {
+    return <Navigate to={`/auth/callback${location.search}${location.hash}`} replace />;
+  }
+  return <LandingPage />;
+}
+
 export function App() {
   return (
     <MotionProvider>
@@ -30,7 +44,7 @@ export function App() {
             <Navbar />
             <PageTransition>
               <Routes>
-                <Route path="/" element={<LandingPage />} />
+                <Route path="/" element={<LandingOrCallback />} />
                 <Route path="/auth" element={<AuthPage />} />
                 <Route path="/auth/callback" element={<AuthCallbackPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
