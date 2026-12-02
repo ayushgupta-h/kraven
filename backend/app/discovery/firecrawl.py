@@ -110,48 +110,53 @@ async def crawl_career_url_via_firecrawl(
         return [], "Firecrawl API key missing for custom URL crawl"
 
     await wait_for_host_slot("api.firecrawl.dev", 400)
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        map_res = await client.post(
-            "https://api.firecrawl.dev/v2/map",
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-            json={
-                "url": career_url,
-                "search": (
-                    "software ai engineer developer jobs careers openings"
-                    if opportunity_type == "job"
-                    else "intern internship student graduate"
-                ),
-                "limit": 12,
-            },
-        )
-
     candidate_urls: list[str] = []
-    if map_res.status_code < 400:
-        links = map_res.json().get("links") or []
-        for entry in links:
-            u = entry if isinstance(entry, str) else (entry.get("url") or "")
-            if re.search(r"intern|career|job|position|opening|graduate", u, re.IGNORECASE):
-                candidate_urls.append(u)
-            if len(candidate_urls) >= 6:
-                break
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            map_res = await client.post(
+                "https://api.firecrawl.dev/v2/map",
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+                json={
+                    "url": career_url,
+                    "search": (
+                        "software ai engineer developer jobs careers openings"
+                        if opportunity_type == "job"
+                        else "intern internship student graduate"
+                    ),
+                    "limit": 12,
+                },
+            )
+        if map_res.status_code < 400:
+            links = map_res.json().get("links") or []
+            for entry in links:
+                u = entry if isinstance(entry, str) else (entry.get("url") or "")
+                if re.search(r"intern|career|job|position|opening|graduate", u, re.IGNORECASE):
+                    candidate_urls.append(u)
+                if len(candidate_urls) >= 6:
+                    break
+    except Exception:
+        pass
     if not candidate_urls:
         candidate_urls = [career_url]
 
     items: list[dict[str, Any]] = []
-    async with httpx.AsyncClient(timeout=20.0) as client:
+    async with httpx.AsyncClient(timeout=15.0) as client:
         for target_url in candidate_urls:
-            ok, _ = await check_robots_txt(target_url)
-            if not ok:
+            try:
+                ok, _ = await check_robots_txt(target_url)
+                if not ok:
+                    continue
+                await wait_for_host_slot("api.firecrawl.dev", 350)
+                scrape_res = await client.post(
+                    "https://api.firecrawl.dev/v2/scrape",
+                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+                    json={"url": target_url, "formats": ["markdown"], "onlyMainContent": True},
+                )
+                if scrape_res.status_code >= 400:
+                    continue
+                sdata = scrape_res.json().get("data") or {}
+            except Exception:
                 continue
-            await wait_for_host_slot("api.firecrawl.dev", 350)
-            scrape_res = await client.post(
-                "https://api.firecrawl.dev/v2/scrape",
-                headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-                json={"url": target_url, "formats": ["markdown"], "onlyMainContent": True},
-            )
-            if scrape_res.status_code >= 400:
-                continue
-            sdata = scrape_res.json().get("data") or {}
             md = sdata.get("markdown") or ""
             meta = sdata.get("metadata") or {}
             meta_title = meta.get("title") or ("Engineering Role" if opportunity_type == "job" else "Internship Role")

@@ -165,9 +165,13 @@ async def ingest_raw_internships(
             expired_flagged += 1
         new_ids.append(row_id)
 
-    for i in range(0, len(rows_to_insert), 100):
-        chunk = rows_to_insert[i : i + 100]
-        await db.table("kraven_internships").insert(chunk).execute()
+    for i in range(0, len(rows_to_insert), 20):
+        chunk = rows_to_insert[i : i + 20]
+        await (
+            db.table("kraven_internships")
+            .upsert(chunk, on_conflict="user_id,canonical_key", ignore_duplicates=True)
+            .execute()
+        )
 
     return {
         "totalFound": len(raw_list),

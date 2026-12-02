@@ -258,6 +258,8 @@ export default function DiscoverPage() {
     void fetchInternships();
   }, [fetchInternships]);
 
+  const midRefreshJobRef = useRef<string>("");
+
   useEffect(() => {
     if (!activeJob || activeJob.status === "completed" || activeJob.status === "failed") {
       return;
@@ -267,6 +269,10 @@ export default function DiscoverPage() {
       if (!res.ok) return;
       const d = await res.json();
       setActiveJob(d.job);
+      if (d.job.progress >= 85 && midRefreshJobRef.current !== d.job.id) {
+        midRefreshJobRef.current = d.job.id;
+        void fetchInternships();
+      }
       if (d.job.status === "completed" || d.job.status === "failed") {
         void fetchInternships();
       }
@@ -545,14 +551,30 @@ export default function DiscoverPage() {
           {activeJob && (
             <div className="mt-5 pt-4 border-t border-white/[0.08]">
               <div className="flex items-center justify-between text-[11px] font-mono mb-2">
-                <span className="text-indigo-300">{activeJob.stageMessage}</span>
-                <span className="text-sky-300 uppercase">
+                <span className={activeJob.status === "failed" ? "text-rose-300" : "text-indigo-300"}>
+                  {activeJob.stageMessage}
+                </span>
+                <span
+                  className={`uppercase ${
+                    activeJob.status === "failed"
+                      ? "text-rose-400"
+                      : activeJob.status === "completed"
+                      ? "text-emerald-300"
+                      : "text-sky-300"
+                  }`}
+                >
                   {activeJob.status} • {activeJob.progress}%
                 </span>
               </div>
               <div className="w-full h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-indigo-500 via-violet-400 to-sky-400 transition-transform duration-300 origin-left"
+                  className={`h-full transition-transform duration-300 origin-left ${
+                    activeJob.status === "failed"
+                      ? "bg-rose-500"
+                      : activeJob.status === "completed"
+                      ? "bg-emerald-400"
+                      : "bg-gradient-to-r from-indigo-500 via-violet-400 to-sky-400"
+                  }`}
                   style={{ transform: `scaleX(${Math.max(0.03, activeJob.progress / 100)})` }}
                 />
               </div>

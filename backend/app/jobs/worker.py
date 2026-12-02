@@ -95,26 +95,55 @@ async def _run_job(
                     user_id,
                     job_id,
                     progress=85,
-                    stage_message=f"Scoring {len(new_ids)} newly discovered {noun} against your profile...",
+                    stage_message=f"Saved {len(new_ids)} new {noun}! Scoring fit against your profile...",
                     access_token=access_token,
                 )
-                rows = (
-                    await db.table("kraven_internships")
-                    .select("*")
-                    .eq("user_id", user_id)
-                    .in_("id", new_ids)
-                    .execute()
-                ) or []
+                rows: list[dict[str, Any]] = []
+                for start in range(0, len(new_ids), 40):
+                    batch_ids = new_ids[start : start + 40]
+                    part = (
+                        await db.table("kraven_internships")
+                        .select("*")
+                        .eq("user_id", user_id)
+                        .in_("id", batch_ids)
+                        .execute()
+                    ) or []
+                    rows.extend(part)
                 row_by_id = {str(r["id"]): r for r in rows}
-                for idx, item_id in enumerate(new_ids):
-                    row = row_by_id.get(item_id)
-                    if row:
-                        await evaluate_and_save_match(
+                target_rows = [row_by_id[item_id] for item_id in new_ids if item_id in row_by_id]
+                total_to_score = len(target_rows)
+                sem = asyncio.Semaphore(6)
+                scored_count = 0
+
+                async def _score_one(idx: int, row: dict[str, Any]) -> None:
+                    nonlocal scored_count
+                    mapped = map_internship_row(row)
+                    async with sem:
+                        try:
+                            if idx < 5:
+                                await asyncio.wait_for(
+                                    evaluate_and_save_match(user_id, mapped, use_ai=True, access_token=access_token),
+                                    timeout=10.0,
+                                )
+                            else:
+                                await evaluate_and_save_match(user_id, mapped, use_ai=False, access_token=access_token)
+                        except Exception:
+                            try:
+                                await evaluate_and_save_match(user_id, mapped, use_ai=False, access_token=access_token)
+                            except Exception:
+                                pass
+                    scored_count += 1
+                    if scored_count % 8 == 0 or scored_count == total_to_score:
+                        pct = min(99, 86 + int((scored_count / max(1, total_to_score)) * 13))
+                        await _update_job(
                             user_id,
-                            map_internship_row(row),
-                            use_ai=(idx < 8),
+                            job_id,
+                            progress=pct,
+                            stage_message=f"Scored {scored_count} of {total_to_score} new {noun}...",
                             access_token=access_token,
                         )
+
+                await asyncio.gather(*(_score_one(idx, r) for idx, r in enumerate(target_rows)))
             await _update_job(
                 user_id,
                 job_id,
@@ -196,6 +225,17 @@ async def _run_job(
                 completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                 access_token=access_token,
             )
+    except asyncio.CancelledError:
+        await _update_job(
+            user_id,
+            job_id,
+            status="failed",
+            error="Server shut down while running background job.",
+            stage_message="Failed: Server restarted during crawl — click Launch Live Discovery again.",
+            completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            access_token=access_token,
+        )
+        raise
     except Exception as exc:
         msg = str(exc)
         await _update_job(
@@ -244,6 +284,43 @@ async def enqueue_background_job(
     return job
 
 
+async def _reconcile_orphaned_job(
+    user_id: str,
+    row: dict[str, Any],
+    access_token: str | None = None,
+) -> dict[str, Any]:
+    job_id = str(row["id"])
+    status = str(row.get("status") or "")
+    if status not in ("queued", "running") or job_id in _active_queue:
+        return row
+    try:
+        updated = datetime.fromisoformat(str(row.get("updated_at") or "").replace("Z", "+00:00"))
+        age_sec = (datetime.now(timezone.utc) - updated).total_seconds()
+    except Exception:
+        age_sec = 999.0
+    if age_sec < 12.0:
+        return row
+
+    msg = "Background worker restarted before finishing. Click Launch Live Discovery to re-run."
+    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    await _update_job(
+        user_id,
+        job_id,
+        status="failed",
+        error=msg,
+        stage_message=f"Failed: {msg}",
+        completed_at=now,
+        access_token=access_token,
+    )
+    return {
+        **row,
+        "status": "failed",
+        "error": msg,
+        "stage_message": f"Failed: {msg}",
+        "completed_at": now,
+    }
+
+
 async def get_background_job(
     user_id: str,
     job_id: str,
@@ -258,7 +335,10 @@ async def get_background_job(
         .maybe_single()
         .execute()
     )
-    return _map_job_row(row) if row else None
+    if not row:
+        return None
+    row = await _reconcile_orphaned_job(user_id, row, access_token)
+    return _map_job_row(row)
 
 
 async def list_background_jobs(
@@ -275,4 +355,5 @@ async def list_background_jobs(
         .limit(limit)
         .execute()
     ) or []
-    return [_map_job_row(r) for r in rows]
+    fixed = [await _reconcile_orphaned_job(user_id, r, access_token) for r in rows]
+    return [_map_job_row(r) for r in fixed]
