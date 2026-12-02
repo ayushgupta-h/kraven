@@ -8,6 +8,7 @@ from app.discovery.classifier import (
     classify_domains,
     classify_raw_internship,
     classify_region,
+    extract_stipend,
     is_internship_candidate,
     is_job_candidate,
 )
@@ -230,3 +231,18 @@ async def test_jobs_vs_internships_separation_and_excel():
     sheet = wb["Tracked Jobs"]
     assert sheet.max_row == 2
     assert sheet.cell(row=2, column=1).value == "Senior AI Engineer"
+
+
+def test_stipend_malformed_currency_punctuation():
+    # Previously `[\d,]+` matched `,` -> float("") raised ValueError.
+    res_inr = extract_stipend("Compensation paid in INR, based on experience.")
+    assert res_inr["stipendMin"] is None
+    res_usd = extract_stipend("Pay: $, negotiable for qualified interns.")
+    assert res_usd["stipendMin"] is None
+    res_eur = extract_stipend("Allowance: EUR , competitive")
+    assert res_eur["stipendMin"] is None
+    res_valid = extract_stipend("Stipend: $45 - $55 / hr")
+    assert res_valid["stipendMin"] == 45.0
+    assert res_valid["stipendMax"] == 55.0
+    assert res_valid["stipendCurrency"] == "USD"
+

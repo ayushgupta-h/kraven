@@ -147,62 +147,79 @@ def classify_region(location: str, text: str, title: str = "") -> str:
     return "Global"
 
 
+def _parse_amount(raw: str | None) -> float | None:
+    if not raw:
+        return None
+    cleaned = raw.replace(",", "").strip()
+    if not cleaned:
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
 def extract_stipend(text: str, explicit: str | None = None) -> dict[str, Any]:
     source = f"{explicit or ''}\n{(text or '')[:3000]}"
     if re.search(r"\bunpaid\b|\bno compensation\b|\bvolunteer\b", source, re.IGNORECASE):
         return {"isPaid": "unpaid", "stipendMin": 0.0, "stipendMax": 0.0, "stipendCurrency": "", "stipendText": "Unpaid"}
 
     inr_m = re.search(
-        r"(?:₹|INR|Rs\.?)\s*([\d,]+)(?:\s*[-–to]+\s*(?:₹|INR|Rs\.?)?\s*([\d,]+))?(?:\s*/?\s*(?:mo|month|m|week))?",
+        r"(?:₹|INR|Rs\.?)\s*(\d[\d,]*)(?:\s*(?:[-–]|\bto\b)\s*(?:₹|INR|Rs\.?)?\s*(\d[\d,]*))?(?:\s*/?\s*(?:mo|month|m|week))?",
         source,
         re.IGNORECASE,
     )
     if inr_m:
-        s_min = float(inr_m.group(1).replace(",", ""))
-        s_max = float(inr_m.group(2).replace(",", "")) if inr_m.group(2) else s_min
-        return {
-            "isPaid": "paid",
-            "stipendMin": s_min,
-            "stipendMax": s_max,
-            "stipendCurrency": "INR",
-            "stipendText": inr_m.group(0).strip(),
-        }
-
-    usd_m = re.search(
-        r"\$\s*([\d,]+(?:\.\d+)?)\s*(k)?(?:\s*[-–to]+\s*\$?\s*([\d,]+(?:\.\d+)?)\s*(k)?)?(?:\s*/?\s*(?:hr|hour|wk|week|mo|month|yr|year))?",
-        source,
-        re.IGNORECASE,
-    )
-    if usd_m:
-        mult1 = 1000.0 if usd_m.group(2) else 1.0
-        mult2 = 1000.0 if usd_m.group(4) else 1.0
-        s_min = float(usd_m.group(1).replace(",", "")) * mult1
-        s_max = float(usd_m.group(3).replace(",", "")) * mult2 if usd_m.group(3) else s_min
-        if s_min >= 10:
+        s_min = _parse_amount(inr_m.group(1))
+        if s_min is not None:
+            s_max = _parse_amount(inr_m.group(2)) or s_min
             return {
                 "isPaid": "paid",
                 "stipendMin": s_min,
                 "stipendMax": s_max,
-                "stipendCurrency": "USD",
-                "stipendText": usd_m.group(0).strip(),
+                "stipendCurrency": "INR",
+                "stipendText": inr_m.group(0).strip(),
             }
 
+    usd_m = re.search(
+        r"\$\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?(?:\s*(?:[-–]|\bto\b)\s*\$?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?)?(?:\s*/?\s*(?:hr|hour|wk|week|mo|month|yr|year))?",
+        source,
+        re.IGNORECASE,
+    )
+    if usd_m:
+        raw_min = _parse_amount(usd_m.group(1))
+        if raw_min is not None:
+            mult1 = 1000.0 if usd_m.group(2) else 1.0
+            mult2 = 1000.0 if usd_m.group(4) else 1.0
+            s_min = raw_min * mult1
+            raw_max = _parse_amount(usd_m.group(3))
+            s_max = raw_max * mult2 if raw_max is not None else s_min
+            if s_min >= 10:
+                return {
+                    "isPaid": "paid",
+                    "stipendMin": s_min,
+                    "stipendMax": s_max,
+                    "stipendCurrency": "USD",
+                    "stipendText": usd_m.group(0).strip(),
+                }
+
     eur_m = re.search(
-        r"(?:€|EUR|£|GBP)\s*([\d,]+)(?:\s*[-–to]+\s*([\d,]+))?(?:\s*/?\s*(?:hr|hour|mo|month|yr|year))?",
+        r"(?:€|EUR|£|GBP)\s*(\d[\d,]*)(?:\s*(?:[-–]|\bto\b)\s*(\d[\d,]*))?(?:\s*/?\s*(?:hr|hour|mo|month|yr|year))?",
         source,
         re.IGNORECASE,
     )
     if eur_m:
-        s_min = float(eur_m.group(1).replace(",", ""))
-        s_max = float(eur_m.group(2).replace(",", "")) if eur_m.group(2) else s_min
-        cur = "GBP" if re.search(r"£|GBP", eur_m.group(0), re.IGNORECASE) else "EUR"
-        return {
-            "isPaid": "paid",
-            "stipendMin": s_min,
-            "stipendMax": s_max,
-            "stipendCurrency": cur,
-            "stipendText": eur_m.group(0).strip(),
-        }
+        s_min = _parse_amount(eur_m.group(1))
+        if s_min is not None:
+            s_max = _parse_amount(eur_m.group(2)) or s_min
+            cur = "GBP" if re.search(r"£|GBP", eur_m.group(0), re.IGNORECASE) else "EUR"
+            return {
+                "isPaid": "paid",
+                "stipendMin": s_min,
+                "stipendMax": s_max,
+                "stipendCurrency": cur,
+                "stipendText": eur_m.group(0).strip(),
+            }
 
     if re.search(r"\b(paid internship|competitive stipend|monthly stipend|salary|compensation)\b", source, re.IGNORECASE):
         return {
