@@ -48,7 +48,8 @@ function ensureColumn(
 }
 
 export function getDb(): DatabaseSyncLike {
-  const configuredPath = process.env.DATABASE_PATH || "./data/internops.db";
+  const defaultPath = process.env.VERCEL ? "/tmp/internops.db" : "./data/internops.db";
+  const configuredPath = process.env.DATABASE_PATH || defaultPath;
   const resolvedPath =
     configuredPath === ":memory:" ? ":memory:" : path.resolve(process.cwd(), configuredPath);
 
