@@ -1,14 +1,22 @@
-# Dependencies
-/node_modules
-/.pnp
-.pnp.*
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
 
-# Next.js
-/.next/
-/out/
+# Python / Backend
+.venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
 
-# Production
-/build
+# Next.js legacy
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
 
 # Local data & secrets
 /data/
@@ -16,7 +24,10 @@
 *.db-wal
 *.db-shm
 .env
+.env.local
 .env*.local
+frontend/.env
+backend/.env
 
 # Debug & OS
 npm-debug.log*
@@ -24,5 +35,3 @@ yarn-debug.log*
 pnpm-debug.log*
 .DS_Store
 Thumbs.db
-*.tsbuildinfo
-next-env.d.ts

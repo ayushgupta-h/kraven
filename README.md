@@ -1,47 +1,45 @@
-# Kraven
+# Kraven (InternOps)
 
-AI-powered internship and job discovery, matching, application tracking, and Excel export platform built with **Next.js 15**, **React 19**, **TypeScript**, and **SQLite (`node:sqlite`)**.
+AI-powered internship and job discovery, matching, application tracking, and Excel export platform built with a **React + TypeScript (Vite)** frontend, a **Python (FastAPI)** backend, and **Supabase** Auth + Postgres (RLS).
+
+## Architecture
+
+- `frontend/` — Vite + React 19 + TypeScript + Tailwind CSS + Framer Motion + Lenis + Supabase Auth (`@supabase/supabase-js` Email/Password & Google OAuth). Deployed on **Vercel** (`kraven-theta.vercel.app`).
+- `backend/` — Python 3.13 + FastAPI REST API (`app/main.py`) with 12 routers, Supabase PostgREST RLS client, AES-256-GCM key vault, ATS/open job crawlers, posting guard, 4-pillar match evaluator, resume/cover-letter studio, mock interview simulator, skill roadmap, and `.xlsx`/CSV exporters. Deployed on **Render** (`kraven-qb43.onrender.com`).
 
 ## Features
 
-- **Discover (`/discover`)** — Search internships and full-time roles across ATS & open job boards (Greenhouse, Lever, Ashby, Remotive, Arbeitnow, and Firecrawl v2) with a platform-wide **Internships | Jobs Only** mode switch.
-- **Bulk Tracker & Excel Export (`/tracker`)** — Save filtered listings in bulk, track application stages, and export formatted `.xlsx` (ExcelJS) and CSV sheets with direct clickable apply links.
-- **AI Fit & Career Tools (`/assistant`, `/interview`, `/roadmap`)** — Score role fit against your profile, run ATS/resume/cover-letter reviews, practice mock interviews, and generate skill roadmaps (`Groq → OpenRouter → Gemini` fallback chain).
-- **Profile & Resume Parsing (`/profile`)** — Upload PDF/DOCX/TXT/MD resumes and store target domains, regions, and work modes.
+- **Discover (`/discover`)** — Search internships and full-time roles across ATS & open job boards (Greenhouse, Lever, Ashby, Remotive, Arbeitnow, and Firecrawl) with a platform-wide **Internships | Jobs Only** mode switch.
+- **Bulk Tracker & Excel Export (`/tracker`)** — Save filtered listings in bulk, track application stages, audit follow-up cadences, and export formatted `.xlsx` and CSV sheets with direct apply links.
+- **AI Fit & Career Tools (`/assistant`, `/interview`, `/roadmap`)** — Score role fit against your profile, run ATS/resume/cover-letter reviews, practice mock interviews, and generate skill roadmaps (`Groq -> OpenRouter -> Gemini` fallback chain).
+- **Profile & Resume Parsing (`/profile`)** — Upload PDF/DOCX/TXT/MD resumes and manage target domains, regions, and work modes.
 
-## Quick Start
+## Local Development
 
-1. **Install dependencies**
+### 1. Backend (Python FastAPI)
 
-   ```bash
-   npm install
-   ```
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+copy .env.example .env
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
 
-2. **Configure environment variables**
+Run backend tests:
 
-   Copy `.env.example` to `.env.local` and fill in your keys:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -v
+```
 
-   ```bash
-   cp .env.example .env.local
-   ```
+### 2. Frontend (React + TypeScript + Vite)
 
-   Key variables in `.env.example`:
-   - `APP_SECRET` — 64-char random hex secret for sessions & encrypted API keys
-   - `DATABASE_PATH` — SQLite database path (default: `./data/internops.db`)
-   - `FIRECRAWL_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`
-   - `AI_PROVIDER_ORDER` — Provider fallback order (default: `groq,openrouter,gemini`)
+```powershell
+cd frontend
+npm install
+copy .env.example .env
+npm run dev
+```
 
-3. **Run the development server**
-
-   ```bash
-   npm run dev
-   ```
-
-   Open [http://localhost:3000](http://localhost:3000).
-
-## Scripts
-
-- `npm run dev` — Start Next.js dev server (Turbopack)
-- `npm run build` — Build production bundle
-- `npm start` — Run production server
-- `npm test` — Run test suite (`vitest run`)
+Open `http://localhost:5173`. Vite proxies `/api/*` requests to `http://127.0.0.1:8000` in development.
