@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { dbAll, dbGet, dbRun } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { completeText } from "@/lib/ai/orchestrator";
 import type { OpportunityType } from "@/lib/discovery/types";
 import { csvSafeCell } from "@/lib/guards/posting-guard";
@@ -17,66 +17,91 @@ export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
 const OPEN_STATUSES = new Set<string>(["saved", "applied", "shortlisted", "interviewed"]);
 
-export function listApplications(userId: string, opportunityType?: OpportunityType) {
-  const hasType = opportunityType === "job" || opportunityType === "internship";
-  const rows = hasType
-    ? dbAll<Record<string, unknown>>(
-        `SELECT a.*, i.opportunity_type, i.title, i.company, i.region, i.location, i.work_mode, i.duration,
-                i.source_name, i.source_url, i.apply_url,
-                i.stipend_text, i.contact_email, i.domain_tags_json,
-                m.overall_score, m.fit_band, m.eligibility_gate
-         FROM applications a
-         JOIN internships i ON i.id = a.internship_id
-         LEFT JOIN match_evaluations m ON m.internship_id = a.internship_id AND m.user_id = a.user_id
-         WHERE a.user_id = ? AND i.opportunity_type = ?
-         ORDER BY a.updated_at DESC`,
-        userId,
-        opportunityType
-      )
-    : dbAll<Record<string, unknown>>(
-        `SELECT a.*, i.opportunity_type, i.title, i.company, i.region, i.location, i.work_mode, i.duration,
-                i.source_name, i.source_url, i.apply_url,
-                i.stipend_text, i.contact_email, i.domain_tags_json,
-                m.overall_score, m.fit_band, m.eligibility_gate
-         FROM applications a
-         JOIN internships i ON i.id = a.internship_id
-         LEFT JOIN match_evaluations m ON m.internship_id = a.internship_id AND m.user_id = a.user_id
-         WHERE a.user_id = ?
-         ORDER BY a.updated_at DESC`,
-        userId
-      );
+export async function listApplications(
+  userId: string,
+  opportunityType?: OpportunityType,
+  accessToken?: string
+) {
+  const db = await getDbClient(accessToken);
+  const [{ data: appRows }, { data: internshipRows }, { data: matchRows }, { data: eventRows }] =
+    await Promise.all([
+      db
+        .from("kraven_applications")
+        .select("*")
+        .eq("user_id", userId)
+        .order("updated_at", { ascending: false }),
+      db
+        .from("kraven_internships")
+        .select(
+          "id, opportunity_type, title, company, region, location, work_mode, duration, source_name, source_url, apply_url, stipend_text, contact_email, domain_tags_json"
+        )
+        .eq("user_id", userId),
+      db
+        .from("kraven_match_evaluations")
+        .select("internship_id, overall_score, fit_band, eligibility_gate")
+        .eq("user_id", userId),
+      db
+        .from("kraven_application_events")
+        .select("id, application_id, event_type, title, details, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false }),
+    ]);
 
+  const internshipById = new Map(
+    ((internshipRows || []) as Record<string, unknown>[]).map((i) => [String(i.id), i])
+  );
+  const matchByInternship = new Map(
+    ((matchRows || []) as Record<string, unknown>[]).map((m) => [String(m.internship_id), m])
+  );
+  const eventsByApp = new Map<string, Record<string, unknown>[]>();
+  for (const e of (eventRows || []) as Record<string, unknown>[]) {
+    const appId = String(e.application_id);
+    const list = eventsByApp.get(appId) ?? [];
+    list.push(e);
+    eventsByApp.set(appId, list);
+  }
+
+  const hasTypeFilter = opportunityType === "job" || opportunityType === "internship";
   const nowMs = Date.now();
-  return rows.map((r) => {
+  const result = [];
+
+  for (const r of (appRows || []) as Record<string, unknown>[]) {
+    const internship = internshipById.get(String(r.internship_id));
+    if (!internship) continue;
+
+    const itemType: OpportunityType =
+      internship.opportunity_type === "job" ? "job" : "internship";
+    if (hasTypeFilter && itemType !== opportunityType) continue;
+
+    const match = matchByInternship.get(String(r.internship_id));
     const lastAct = new Date(String(r.last_activity_at)).getTime();
     const daysQuiet = Math.max(0, Math.floor((nowMs - lastAct) / (1000 * 60 * 60 * 24)));
     const status = String(r.status);
     const isOpen = OPEN_STATUSES.has(status);
-    const events = dbAll<Record<string, unknown>>(
-      `SELECT id, event_type, title, details, created_at FROM application_events WHERE application_id = ? ORDER BY created_at DESC`,
-      r.id
-    );
+    const events = eventsByApp.get(String(r.id)) ?? [];
 
-    return {
+    result.push({
       id: String(r.id),
       internshipId: String(r.internship_id),
-      opportunityType: (r.opportunity_type === "job" ? "job" : "internship") as OpportunityType,
-      title: String(r.title),
-      company: String(r.company),
-      region: String(r.region),
-      location: String(r.location || ""),
-      workMode: String(r.work_mode),
-      duration: String(r.duration || "Not specified"),
-      sourceName: String(r.source_name || ""),
-      sourceUrl: String(r.source_url),
-      applyUrl: String(r.apply_url),
-      stipendText: String(r.stipend_text || "Not specified"),
-      contactEmail: String(r.contact_email || ""),
-      domainTags: JSON.parse(String(r.domain_tags_json || "[]")) as string[],
+      opportunityType: itemType,
+      title: String(internship.title),
+      company: String(internship.company),
+      region: String(internship.region),
+      location: String(internship.location || ""),
+      workMode: String(internship.work_mode),
+      duration: String(internship.duration || "Not specified"),
+      sourceName: String(internship.source_name || ""),
+      sourceUrl: String(internship.source_url),
+      applyUrl: String(internship.apply_url),
+      stipendText: String(internship.stipend_text || "Not specified"),
+      contactEmail: String(internship.contact_email || ""),
+      domainTags: JSON.parse(String(internship.domain_tags_json || "[]")) as string[],
       overallScore:
-        r.overall_score !== null && r.overall_score !== undefined ? Number(r.overall_score) : null,
-      fitBand: r.fit_band ? String(r.fit_band) : null,
-      eligibilityGate: r.eligibility_gate ? String(r.eligibility_gate) : null,
+        match?.overall_score !== null && match?.overall_score !== undefined
+          ? Number(match.overall_score)
+          : null,
+      fitBand: match?.fit_band ? String(match.fit_band) : null,
+      eligibilityGate: match?.eligibility_gate ? String(match.eligibility_gate) : null,
       status: status as ApplicationStatus,
       appliedAt: r.applied_at ? String(r.applied_at) : null,
       deadline: r.deadline ? String(r.deadline) : null,
@@ -96,140 +121,179 @@ export function listApplications(userId: string, opportunityType?: OpportunityTy
         details: String(e.details),
         createdAt: String(e.created_at),
       })),
-    };
-  });
+    });
+  }
+
+  return result;
 }
 
-export function upsertApplication(params: {
+export async function upsertApplication(params: {
   userId: string;
   internshipId: string;
   status?: ApplicationStatus;
   deadline?: string | null;
   notes?: string;
+  accessToken?: string;
 }) {
-  const existing = dbGet<{ id: string; status: string }>(
-    `SELECT id, status FROM applications WHERE user_id = ? AND internship_id = ?`,
-    params.userId,
-    params.internshipId
-  );
-  const internship = dbGet<{ deadline: string | null; title: string; company: string }>(
-    `SELECT deadline, title, company FROM internships WHERE id = ? AND user_id = ?`,
-    params.internshipId,
-    params.userId
-  );
+  const db = await getDbClient(params.accessToken);
+  const [{ data: existing }, { data: internship }] = await Promise.all([
+    db
+      .from("kraven_applications")
+      .select("id, status")
+      .eq("user_id", params.userId)
+      .eq("internship_id", params.internshipId)
+      .maybeSingle(),
+    db
+      .from("kraven_internships")
+      .select("deadline, title, company")
+      .eq("id", params.internshipId)
+      .eq("user_id", params.userId)
+      .maybeSingle(),
+  ]);
+
   if (!internship) throw new Error("Internship not found");
 
   const now = new Date().toISOString();
   const status = params.status ?? "saved";
 
   if (existing) {
-    return updateApplication({
+    return await updateApplication({
       userId: params.userId,
-      applicationId: existing.id,
+      applicationId: String((existing as { id: string }).id),
       status,
       deadline: params.deadline,
       notes: params.notes,
+      accessToken: params.accessToken,
     });
   }
 
+  const internshipRow = internship as {
+    deadline: string | null;
+    title: string;
+    company: string;
+  };
   const id = crypto.randomUUID();
   const appliedAt = status === "applied" ? now : null;
-  const deadline = params.deadline !== undefined ? params.deadline : internship.deadline;
+  const deadline = params.deadline !== undefined ? params.deadline : internshipRow.deadline;
 
-  dbRun(
-    `INSERT INTO applications (
-      id, user_id, internship_id, status, applied_at, deadline, notes, last_activity_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  await db.from("kraven_applications").insert({
     id,
-    params.userId,
-    params.internshipId,
+    user_id: params.userId,
+    internship_id: params.internshipId,
     status,
-    appliedAt,
+    applied_at: appliedAt,
     deadline,
-    params.notes ?? "",
-    now,
-    now,
-    now
-  );
+    notes: params.notes ?? "",
+    last_activity_at: now,
+    created_at: now,
+    updated_at: now,
+  });
 
-  dbRun(
-    `INSERT INTO application_events (id, application_id, event_type, title, details, created_at)
-     VALUES (?, ?, 'created', ?, ?, ?)`,
-    crypto.randomUUID(),
-    id,
-    `Added as ${status}`,
-    `${internship.title} at ${internship.company}`,
-    now
-  );
+  await db.from("kraven_application_events").insert({
+    id: crypto.randomUUID(),
+    user_id: params.userId,
+    application_id: id,
+    event_type: "created",
+    title: `Added as ${status}`,
+    details: `${internshipRow.title} at ${internshipRow.company}`,
+    created_at: now,
+  });
 
-  return listApplications(params.userId).find((a) => a.id === id)!;
+  const apps = await listApplications(params.userId, undefined, params.accessToken);
+  return apps.find((a) => a.id === id)!;
 }
 
-export function bulkUpsertApplications(params: {
+export async function bulkUpsertApplications(params: {
   userId: string;
   internshipIds: string[];
   status?: ApplicationStatus;
+  accessToken?: string;
 }) {
   const uniqueIds = Array.from(
     new Set(params.internshipIds.map((id) => id.trim()).filter((id) => id.length > 0))
   );
+  if (uniqueIds.length === 0) {
+    return {
+      requestedCount: 0,
+      createdCount: 0,
+      skippedExistingCount: 0,
+      notFoundCount: 0,
+    };
+  }
+
   const status = params.status ?? "saved";
   const now = new Date().toISOString();
   const appliedAt = status === "applied" ? now : null;
+  const db = await getDbClient(params.accessToken);
+
+  const [{ data: existingRows }, { data: internshipRows }] = await Promise.all([
+    db
+      .from("kraven_applications")
+      .select("internship_id")
+      .eq("user_id", params.userId)
+      .in("internship_id", uniqueIds),
+    db
+      .from("kraven_internships")
+      .select("id, deadline, title, company")
+      .eq("user_id", params.userId)
+      .in("id", uniqueIds),
+  ]);
+
+  const existingSet = new Set(
+    ((existingRows || []) as { internship_id: string }[]).map((r) => r.internship_id)
+  );
+  const internshipById = new Map(
+    ((internshipRows || []) as { id: string; deadline: string | null; title: string; company: string }[]).map(
+      (i) => [i.id, i]
+    )
+  );
 
   let createdCount = 0;
   let skippedExistingCount = 0;
   let notFoundCount = 0;
 
+  const newApps: Record<string, unknown>[] = [];
+  const newEvents: Record<string, unknown>[] = [];
+
   for (const internshipId of uniqueIds) {
-    const existing = dbGet<{ id: string }>(
-      `SELECT id FROM applications WHERE user_id = ? AND internship_id = ?`,
-      params.userId,
-      internshipId
-    );
-    if (existing) {
-      // Preserve existing status and notes so bulk-saving does not downgrade active applications.
+    if (existingSet.has(internshipId)) {
       skippedExistingCount += 1;
       continue;
     }
-
-    const internship = dbGet<{ deadline: string | null; title: string; company: string }>(
-      `SELECT deadline, title, company FROM internships WHERE id = ? AND user_id = ?`,
-      internshipId,
-      params.userId
-    );
+    const internship = internshipById.get(internshipId);
     if (!internship) {
       notFoundCount += 1;
       continue;
     }
 
     const id = crypto.randomUUID();
-    dbRun(
-      `INSERT INTO applications (
-        id, user_id, internship_id, status, applied_at, deadline, notes, last_activity_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    newApps.push({
       id,
-      params.userId,
-      internshipId,
+      user_id: params.userId,
+      internship_id: internshipId,
       status,
-      appliedAt,
-      internship.deadline,
-      "",
-      now,
-      now,
-      now
-    );
-
-    dbRun(
-      `INSERT INTO application_events (id, application_id, event_type, title, details, created_at)
-       VALUES (?, ?, 'created', ?, ?, ?)`,
-      crypto.randomUUID(),
-      id,
-      `Added as ${status}`,
-      `Bulk saved from Discovery Hub (${internship.title} at ${internship.company})`,
-      now
-    );
+      applied_at: appliedAt,
+      deadline: internship.deadline,
+      notes: "",
+      last_activity_at: now,
+      created_at: now,
+      updated_at: now,
+    });
+    newEvents.push({
+      id: crypto.randomUUID(),
+      user_id: params.userId,
+      application_id: id,
+      event_type: "created",
+      title: `Added as ${status}`,
+      details: `Bulk saved from Discovery Hub (${internship.title} at ${internship.company})`,
+      created_at: now,
+    });
     createdCount += 1;
+  }
+
+  if (newApps.length > 0) {
+    await db.from("kraven_applications").insert(newApps);
+    await db.from("kraven_application_events").insert(newEvents);
   }
 
   return {
@@ -240,93 +304,109 @@ export function bulkUpsertApplications(params: {
   };
 }
 
-export function updateApplication(params: {
+export async function updateApplication(params: {
   userId: string;
   applicationId: string;
   status?: ApplicationStatus;
   deadline?: string | null;
   nextInterviewAt?: string | null;
   notes?: string;
+  accessToken?: string;
 }) {
-  const existing = dbGet<Record<string, unknown>>(
-    `SELECT * FROM applications WHERE id = ? AND user_id = ?`,
-    params.applicationId,
-    params.userId
-  );
+  const db = await getDbClient(params.accessToken);
+  const { data: existing } = await db
+    .from("kraven_applications")
+    .select("*")
+    .eq("id", params.applicationId)
+    .eq("user_id", params.userId)
+    .maybeSingle();
+
   if (!existing) throw new Error("Application not found");
 
+  const existingRow = existing as Record<string, unknown>;
   const now = new Date().toISOString();
-  const nextStatus = params.status ?? String(existing.status);
-  const appliedAt = existing.applied_at || (nextStatus === "applied" ? now : null);
+  const nextStatus = params.status ?? String(existingRow.status);
+  const appliedAt = existingRow.applied_at || (nextStatus === "applied" ? now : null);
 
-  dbRun(
-    `UPDATE applications SET
-      status = ?, applied_at = ?, deadline = ?, next_interview_at = ?, notes = ?,
-      last_activity_at = ?, updated_at = ?
-     WHERE id = ? AND user_id = ?`,
-    nextStatus,
-    appliedAt,
-    params.deadline !== undefined ? params.deadline : existing.deadline,
-    params.nextInterviewAt !== undefined ? params.nextInterviewAt : existing.next_interview_at,
-    params.notes !== undefined ? params.notes : existing.notes,
-    now,
-    now,
-    params.applicationId,
-    params.userId
-  );
+  await db
+    .from("kraven_applications")
+    .update({
+      status: nextStatus,
+      applied_at: appliedAt,
+      deadline: params.deadline !== undefined ? params.deadline : existingRow.deadline,
+      next_interview_at:
+        params.nextInterviewAt !== undefined
+          ? params.nextInterviewAt
+          : existingRow.next_interview_at,
+      notes: params.notes !== undefined ? params.notes : existingRow.notes,
+      last_activity_at: now,
+      updated_at: now,
+    })
+    .eq("id", params.applicationId)
+    .eq("user_id", params.userId);
 
-  if (params.status && params.status !== existing.status) {
-    dbRun(
-      `INSERT INTO application_events (id, application_id, event_type, title, details, created_at)
-       VALUES (?, ?, 'status_change', ?, ?, ?)`,
-      crypto.randomUUID(),
-      params.applicationId,
-      `Status changed: ${existing.status} -> ${params.status}`,
-      params.notes ?? "",
-      now
-    );
+  if (params.status && params.status !== existingRow.status) {
+    await db.from("kraven_application_events").insert({
+      id: crypto.randomUUID(),
+      user_id: params.userId,
+      application_id: params.applicationId,
+      event_type: "status_change",
+      title: `Status changed: ${existingRow.status} -> ${params.status}`,
+      details: params.notes ?? "",
+      created_at: now,
+    });
   } else if (params.nextInterviewAt) {
-    dbRun(
-      `INSERT INTO application_events (id, application_id, event_type, title, details, created_at)
-       VALUES (?, ?, 'interview_scheduled', ?, ?, ?)`,
-      crypto.randomUUID(),
-      params.applicationId,
-      `Interview scheduled for ${params.nextInterviewAt}`,
-      "",
-      now
-    );
+    await db.from("kraven_application_events").insert({
+      id: crypto.randomUUID(),
+      user_id: params.userId,
+      application_id: params.applicationId,
+      event_type: "interview_scheduled",
+      title: `Interview scheduled for ${params.nextInterviewAt}`,
+      details: "",
+      created_at: now,
+    });
   }
 
-  return listApplications(params.userId).find((a) => a.id === params.applicationId)!;
+  const apps = await listApplications(params.userId, undefined, params.accessToken);
+  return apps.find((a) => a.id === params.applicationId)!;
 }
 
 export async function draftFollowUpMessage(
   userId: string,
   userName: string,
   applicationId: string,
-  markSent = false
+  markSent = false,
+  accessToken?: string
 ) {
-  const app = listApplications(userId).find((a) => a.id === applicationId);
+  const apps = await listApplications(userId, undefined, accessToken);
+  const app = apps.find((a) => a.id === applicationId);
   if (!app) throw new Error("Application not found");
 
   if (markSent) {
     const now = new Date().toISOString();
-    dbRun(
-      `UPDATE applications SET follow_up_count = follow_up_count + 1, last_activity_at = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
-      now,
-      now,
-      applicationId,
-      userId
-    );
-    dbRun(
-      `INSERT INTO application_events (id, application_id, event_type, title, details, created_at)
-       VALUES (?, ?, 'followup_sent', 'Follow-up logged', 'Student recorded follow-up outreach', ?)`,
-      crypto.randomUUID(),
-      applicationId,
-      now
-    );
+    const db = await getDbClient(accessToken);
+    await db
+      .from("kraven_applications")
+      .update({
+        follow_up_count: app.followUpCount + 1,
+        last_activity_at: now,
+        updated_at: now,
+      })
+      .eq("id", applicationId)
+      .eq("user_id", userId);
+
+    await db.from("kraven_application_events").insert({
+      id: crypto.randomUUID(),
+      user_id: userId,
+      application_id: applicationId,
+      event_type: "followup_sent",
+      title: "Follow-up logged",
+      details: "Student recorded follow-up outreach",
+      created_at: now,
+    });
+    const updatedApps = await listApplications(userId, undefined, accessToken);
     return {
-      application: listApplications(userId).find((a) => a.id === applicationId)!,
+      application: updatedApps.find((a) => a.id === applicationId)!,
       draft: "",
     };
   }
@@ -335,6 +415,7 @@ export async function draftFollowUpMessage(
   try {
     const res = await completeText({
       userId,
+      accessToken,
       taskType: "followup_draft",
       systemPrompt:
         "Write a polite, concise (80-120 words) internship application follow-up email from a student. No fluff.",
@@ -350,8 +431,12 @@ export async function draftFollowUpMessage(
   return { application: app, draft };
 }
 
-export function exportApplicationsCsv(userId: string, opportunityType?: OpportunityType): string {
-  const apps = listApplications(userId, opportunityType);
+export async function exportApplicationsCsv(
+  userId: string,
+  opportunityType?: OpportunityType,
+  accessToken?: string
+): Promise<string> {
+  const apps = await listApplications(userId, opportunityType, accessToken);
   const headers = [
     "Company",
     "Role",

@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     const typeParam = searchParams.get("type");
     const opportunityType: OpportunityType | undefined =
       typeParam === "job" || typeParam === "internship" ? typeParam : undefined;
-    const csv = exportApplicationsCsv(user.id, opportunityType);
+    const csv = await exportApplicationsCsv(user.id, opportunityType);
     const filename =
       opportunityType === "job" ? "internops-jobs.csv" : "internops_tracker.csv";
     return new NextResponse(csv, {

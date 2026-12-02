@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { z } from "zod";
-import { dbAll, dbRun } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { completeJson, completeText } from "@/lib/ai/orchestrator";
 import type { NormalizedInternship } from "@/lib/discovery/types";
 import type { CandidateProfile } from "@/lib/profile/types";
@@ -35,7 +35,8 @@ export async function analyzeAtsCompatibility(
   userId: string,
   profile: CandidateProfile,
   internship: NormalizedInternship,
-  customResumeText?: string
+  customResumeText?: string,
+  accessToken?: string
 ): Promise<AtsReport> {
   const resumeBody =
     customResumeText?.trim() ||
@@ -129,6 +130,7 @@ export async function analyzeAtsCompatibility(
     const ai = await completeJson(
       {
         userId,
+        accessToken,
         taskType: "ats_analysis",
         systemPrompt:
           "You are an ATS and technical recruiter advisor for student internships. Provide concrete, honest pre-apply resume improvements without inventing facts.",
@@ -163,7 +165,7 @@ Return JSON: { "suggestions": string[] } with 3-5 specific, actionable edits.`,
   };
 }
 
-function saveGeneratedDocument(params: {
+async function saveGeneratedDocument(params: {
   userId: string;
   internshipId: string;
   docType: "cv" | "cover_letter" | "critique";
@@ -172,24 +174,23 @@ function saveGeneratedDocument(params: {
   atsScore?: number | null;
   atsReport?: AtsReport | null;
   aiProvider: string;
+  accessToken?: string;
 }) {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
-  dbRun(
-    `INSERT INTO generated_documents (
-      id, user_id, internship_id, doc_type, title, content_md, ats_score, ats_report_json, ai_provider, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  const db = await getDbClient(params.accessToken);
+  await db.from("kraven_generated_documents").insert({
     id,
-    params.userId,
-    params.internshipId,
-    params.docType,
-    params.title,
-    params.contentMd,
-    params.atsScore ?? null,
-    params.atsReport ? JSON.stringify(params.atsReport) : null,
-    params.aiProvider,
-    createdAt
-  );
+    user_id: params.userId,
+    internship_id: params.internshipId,
+    doc_type: params.docType,
+    title: params.title,
+    content_md: params.contentMd,
+    ats_score: params.atsScore ?? null,
+    ats_report_json: params.atsReport ? JSON.stringify(params.atsReport) : null,
+    ai_provider: params.aiProvider,
+    created_at: createdAt,
+  });
   return { id, createdAt, ...params };
 }
 
@@ -198,7 +199,8 @@ export async function generateTailoredResume(
   userName: string,
   userEmail: string,
   profile: CandidateProfile,
-  internship: NormalizedInternship
+  internship: NormalizedInternship,
+  accessToken?: string
 ) {
   const promptFacts = JSON.stringify(
     {
@@ -233,6 +235,7 @@ export async function generateTailoredResume(
   try {
     const res = await completeText({
       userId,
+      accessToken,
       taskType: "resume_tailor",
       systemPrompt: `You are a precision technical CV writer for students applying to internships.
 STRICT GROUNDING RULE: Only include degrees, employers, dates, projects, metrics, and skills present in the Candidate Profile JSON. NEVER fabricate experience or inflate numbers. Use clean ATS-friendly Markdown (1-page concise structure, strong action verbs, zero cliché buzzwords).`,
@@ -276,8 +279,8 @@ ${
 }`;
   }
 
-  const atsReport = await analyzeAtsCompatibility(userId, profile, internship, contentMd);
-  return saveGeneratedDocument({
+  const atsReport = await analyzeAtsCompatibility(userId, profile, internship, contentMd, accessToken);
+  return await saveGeneratedDocument({
     userId,
     internshipId: internship.id,
     docType: "cv",
@@ -286,6 +289,7 @@ ${
     atsScore: atsReport.atsScore,
     atsReport,
     aiProvider,
+    accessToken,
   });
 }
 
@@ -294,7 +298,8 @@ export async function generateCoverLetter(
   userName: string,
   userEmail: string,
   profile: CandidateProfile,
-  internship: NormalizedInternship
+  internship: NormalizedInternship,
+  accessToken?: string
 ) {
   let contentMd = "";
   let aiProvider = "deterministic";
@@ -302,6 +307,7 @@ export async function generateCoverLetter(
   try {
     const res = await completeText({
       userId,
+      accessToken,
       taskType: "cover_letter",
       systemPrompt: `You write sharp, authentic, 250-350 word internship cover letters for university students/freshers.
 STRICT GROUNDING RULE: Reference only real facts, degrees, skills, and projects from the Candidate Profile. Avoid generic fluff ("passionate self-starter", "thrilled to apply"). Connect 1-2 specific student projects directly to the company's engineering needs.`,
@@ -323,13 +329,14 @@ ${internship.cleanedDescription.slice(0, 2500)}
     contentMd = `Dear ${internship.company} Hiring Team,\n\nI am writing to apply for the ${internship.title} position. As a ${profile.academicYear || "computer science"} student at ${profile.institution || "my university"} (expected graduation ${profile.graduationDate || "soon"}), I have built hands-on experience across ${profile.skills.slice(0, 6).join(", ")}.\n\n${profile.projects[0] ? `In my project **${profile.projects[0].name}**, I worked with ${profile.projects[0].techStack.join(", ")} to ${profile.projects[0].description}.` : ""}\n\nThank you for considering my application.\n\nSincerely,\n${userName}\n${userEmail}`;
   }
 
-  return saveGeneratedDocument({
+  return await saveGeneratedDocument({
     userId,
     internshipId: internship.id,
     docType: "cover_letter",
     title: `Cover Letter — ${internship.company} (${internship.title})`,
     contentMd,
     aiProvider,
+    accessToken,
   });
 }
 
@@ -338,7 +345,8 @@ export async function critiqueApplicationDrafts(
   profile: CandidateProfile,
   internship: NormalizedInternship,
   resumeMd: string,
-  coverLetterMd: string
+  coverLetterMd: string,
+  accessToken?: string
 ) {
   let contentMd = "";
   let aiProvider = "deterministic";
@@ -346,6 +354,7 @@ export async function critiqueApplicationDrafts(
   try {
     const res = await completeText({
       userId,
+      accessToken,
       taskType: "application_critique",
       systemPrompt: `You are a strict hiring manager reviewing an intern's resume and cover letter before submission (modeled on application-reviewer).
 Check: (1) Grounding against candidate facts, (2) Role-specific gap framing, (3) Clarity & conciseness, (4) Missing required keywords. Output structured Markdown with Concrete Edits.`,
@@ -368,33 +377,37 @@ ${internship.cleanedDescription.slice(0, 2500)}
     contentMd = res.content;
     aiProvider = `${res.provider} (${res.model})`;
   } catch {
-    const ats = await analyzeAtsCompatibility(userId, profile, internship, resumeMd);
+    const ats = await analyzeAtsCompatibility(userId, profile, internship, resumeMd, accessToken);
     contentMd = `### Pre-Apply Critique\n- **ATS Score:** ${ats.atsScore}/100\n- **Missing Keywords:** ${ats.missingKeywords.join(", ") || "None"}\n- **Recommendations:**\n${ats.suggestions.map((s) => `  - ${s}`).join("\n")}`;
   }
 
-  return saveGeneratedDocument({
+  return await saveGeneratedDocument({
     userId,
     internshipId: internship.id,
     docType: "critique",
     title: `Hiring Manager Critique — ${internship.company}`,
     contentMd,
     aiProvider,
+    accessToken,
   });
 }
 
-export function listGeneratedDocuments(userId: string, internshipId?: string) {
-  const rows = internshipId
-    ? dbAll<Record<string, unknown>>(
-        `SELECT * FROM generated_documents WHERE user_id = ? AND internship_id = ? ORDER BY created_at DESC`,
-        userId,
-        internshipId
-      )
-    : dbAll<Record<string, unknown>>(
-        `SELECT * FROM generated_documents WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`,
-        userId
-      );
+export async function listGeneratedDocuments(
+  userId: string,
+  internshipId?: string,
+  accessToken?: string
+) {
+  const db = await getDbClient(accessToken);
+  let query = db
+    .from("kraven_generated_documents")
+    .select("*")
+    .eq("user_id", userId);
+  if (internshipId) {
+    query = query.eq("internship_id", internshipId);
+  }
+  const { data: rows } = await query.order("created_at", { ascending: false }).limit(30);
 
-  return rows.map((r) => ({
+  return ((rows || []) as Record<string, unknown>[]).map((r) => ({
     id: String(r.id),
     internshipId: String(r.internship_id),
     docType: String(r.doc_type),

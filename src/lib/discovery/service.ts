@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { dbAll, dbGet, dbRun } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { getEffectiveCredentials } from "@/lib/ai/orchestrator";
 import { makeCanonicalJobKey } from "@/lib/guards/job-key";
 import { validatePublicUrl } from "@/lib/guards/robots-check";
@@ -123,28 +123,35 @@ export function mapInternshipRow(row: InternshipRow): NormalizedInternship {
   };
 }
 
-export function ingestRawInternships(
+export async function ingestRawInternships(
   userId: string,
   rawList: RawDiscoveredInternship[],
-  defaultType: OpportunityType = "internship"
-): {
+  defaultType: OpportunityType = "internship",
+  accessToken?: string
+): Promise<{
   totalFound: number;
   newAdded: number;
   duplicatesSkipped: number;
   expiredFlagged: number;
   newIds: string[];
-} {
-  const existingRows = dbAll<{ canonical_key: string; source_url: string }>(
-    `SELECT canonical_key, source_url FROM internships WHERE user_id = ?`,
-    userId
-  );
-  const seenKeys = new Set(existingRows.map((r) => r.canonical_key));
-  const seenUrls = new Set(existingRows.map((r) => r.source_url.replace(/\/+$/, "")));
+}> {
+  const db = await getDbClient(accessToken);
+  const { data: existingRows } = await db
+    .from("kraven_internships")
+    .select("canonical_key, source_url")
+    .eq("user_id", userId);
 
-  let newAdded = 0;
+  const existingList = (existingRows || []) as Array<{
+    canonical_key: string;
+    source_url: string;
+  }>;
+  const seenKeys = new Set(existingList.map((r) => r.canonical_key));
+  const seenUrls = new Set(existingList.map((r) => r.source_url.replace(/\/+$/, "")));
+
   let duplicatesSkipped = 0;
   let expiredFlagged = 0;
   const newIds: string[] = [];
+  const rowsToInsert: Record<string, unknown>[] = [];
   const now = new Date().toISOString();
 
   for (const raw of rawList) {
@@ -166,59 +173,57 @@ export function ingestRawInternships(
     seenUrls.add(normUrl);
 
     const id = crypto.randomUUID();
-    dbRun(
-      `INSERT INTO internships (
-        id, user_id, opportunity_type, canonical_key, title, company, source_name, source_type,
-        source_url, apply_url, domain_tags_json, work_mode, region, location,
-        is_paid, stipend_min, stipend_max, stipend_currency, stipend_text,
-        duration, required_skills_json, experience_level, eligibility_notes,
-        academic_requirement, deadline, is_accepting_applications, status,
-        guard_verdict, guard_flags_json, cleaned_description, contact_email,
-        discovered_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    rowsToInsert.push({
       id,
-      userId,
-      classified.opportunityType,
-      key,
-      classified.title,
-      classified.company,
-      classified.sourceName,
-      classified.sourceType,
-      classified.sourceUrl,
-      classified.applyUrl,
-      JSON.stringify(classified.domainTags),
-      classified.workMode,
-      classified.region,
-      classified.location,
-      classified.isPaid,
-      classified.stipendMin,
-      classified.stipendMax,
-      classified.stipendCurrency,
-      classified.stipendText,
-      classified.duration,
-      JSON.stringify(classified.requiredSkills),
-      classified.experienceLevel,
-      classified.eligibilityNotes,
-      classified.academicRequirement,
-      classified.deadline,
-      classified.isAcceptingApplications ? 1 : 0,
-      classified.status,
-      classified.guardVerdict,
-      JSON.stringify(classified.guardFlags),
-      classified.cleanedDescription,
-      classified.contactEmail,
-      now,
-      now
-    );
+      user_id: userId,
+      opportunity_type: classified.opportunityType,
+      canonical_key: key,
+      title: classified.title,
+      company: classified.company,
+      source_name: classified.sourceName,
+      source_type: classified.sourceType,
+      source_url: classified.sourceUrl,
+      apply_url: classified.applyUrl,
+      domain_tags_json: JSON.stringify(classified.domainTags),
+      work_mode: classified.workMode,
+      region: classified.region,
+      location: classified.location,
+      is_paid: classified.isPaid,
+      stipend_min: classified.stipendMin,
+      stipend_max: classified.stipendMax,
+      stipend_currency: classified.stipendCurrency,
+      stipend_text: classified.stipendText,
+      duration: classified.duration,
+      required_skills_json: JSON.stringify(classified.requiredSkills),
+      experience_level: classified.experienceLevel,
+      eligibility_notes: classified.eligibilityNotes,
+      academic_requirement: classified.academicRequirement,
+      deadline: classified.deadline,
+      is_accepting_applications: classified.isAcceptingApplications ? 1 : 0,
+      status: classified.status,
+      guard_verdict: classified.guardVerdict,
+      guard_flags_json: JSON.stringify(classified.guardFlags),
+      cleaned_description: classified.cleanedDescription,
+      contact_email: classified.contactEmail,
+      discovered_at: now,
+      updated_at: now,
+    });
 
-    newAdded += 1;
     if (classified.status === "expired") expiredFlagged += 1;
     newIds.push(id);
   }
 
+  for (let i = 0; i < rowsToInsert.length; i += 100) {
+    const chunk = rowsToInsert.slice(i, i + 100);
+    const { error } = await db.from("kraven_internships").insert(chunk);
+    if (error) {
+      throw new Error(`Failed saving discovered listings: ${error.message}`);
+    }
+  }
+
   return {
     totalFound: rawList.length,
-    newAdded,
+    newAdded: rowsToInsert.length,
     duplicatesSkipped,
     expiredFlagged,
     newIds,
@@ -228,7 +233,8 @@ export function ingestRawInternships(
 export async function executeDiscoveryPipeline(
   userId: string,
   req: DiscoveryRequest,
-  onProgress?: (progress: number, message: string) => void
+  onProgress?: (progress: number, message: string) => void | Promise<void>,
+  accessToken?: string
 ): Promise<{
   runId: string;
   totalFound: number;
@@ -242,27 +248,27 @@ export async function executeDiscoveryPipeline(
   const noun = opportunityType === "job" ? "jobs" : "internships";
   const runId = crypto.randomUUID();
   const startedAt = new Date().toISOString();
-  dbRun(
-    `INSERT INTO discovery_runs (
-      id, user_id, opportunity_type, query, domains_json, regions_json, sources_json, custom_urls_json, status, started_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
-    runId,
-    userId,
-    opportunityType,
-    req.query || "",
-    JSON.stringify(req.domains),
-    JSON.stringify(req.regions),
-    JSON.stringify(req.sources),
-    JSON.stringify(req.customUrls),
-    startedAt
-  );
+  const db = await getDbClient(accessToken);
 
-  const creds = getEffectiveCredentials(userId);
+  await db.from("kraven_discovery_runs").insert({
+    id: runId,
+    user_id: userId,
+    opportunity_type: opportunityType,
+    query: req.query || "",
+    domains_json: JSON.stringify(req.domains),
+    regions_json: JSON.stringify(req.regions),
+    sources_json: JSON.stringify(req.sources),
+    custom_urls_json: JSON.stringify(req.customUrls),
+    status: "running",
+    started_at: startedAt,
+  });
+
+  const creds = await getEffectiveCredentials(userId, undefined, accessToken);
   const collected: RawDiscoveredInternship[] = [];
   const warnings: string[] = [];
 
   try {
-    onProgress?.(10, `Querying public ATS boards for ${noun} (Greenhouse / Lever / Ashby)...`);
+    await onProgress?.(10, `Querying public ATS boards for ${noun} (Greenhouse / Lever / Ashby)...`);
     const atsPromises: Array<Promise<RawDiscoveredInternship[]>> = [];
 
     if (req.sources.includes("greenhouse")) {
@@ -298,9 +304,8 @@ export async function executeDiscoveryPipeline(
       collected.push(...batch);
     }
 
-    // Custom URLs (either direct ATS APIs or Firecrawl robots-checked map+scrape)
     if (req.customUrls.length > 0) {
-      onProgress?.(45, `Inspecting ${req.customUrls.length} custom career portal URL(s)...`);
+      await onProgress?.(45, `Inspecting ${req.customUrls.length} custom career portal URL(s)...`);
       for (const rawUrl of req.customUrls.slice(0, 6)) {
         const valid = validatePublicUrl(rawUrl);
         if (!valid.ok) {
@@ -325,9 +330,8 @@ export async function executeDiscoveryPipeline(
       }
     }
 
-    // Firecrawl global search
     if (req.sources.includes("firecrawl")) {
-      onProgress?.(68, `Searching global ${noun} portals via Firecrawl...`);
+      await onProgress?.(68, `Searching global ${noun} portals via Firecrawl...`);
       const fcSearch = await searchInternshipsViaFirecrawl({
         apiKey: creds.firecrawlKey,
         query: req.query,
@@ -339,26 +343,24 @@ export async function executeDiscoveryPipeline(
       collected.push(...fcSearch.items);
     }
 
-    // Filter to requested domains/regions if specified strictly by user query,
-    // while keeping broad discoveries if no restrictive query was typed.
-    onProgress?.(85, "Running posting_guard sanitization & canonical deduplication...");
-    const stats = ingestRawInternships(userId, collected, opportunityType);
+    await onProgress?.(85, "Running posting_guard sanitization & canonical deduplication...");
+    const stats = await ingestRawInternships(userId, collected, opportunityType, accessToken);
 
-    dbRun(
-      `UPDATE discovery_runs SET
-        total_found = ?, new_added = ?, duplicates_skipped = ?, expired_flagged = ?,
-        status = 'completed', error = ?, completed_at = ?
-       WHERE id = ?`,
-      stats.totalFound,
-      stats.newAdded,
-      stats.duplicatesSkipped,
-      stats.expiredFlagged,
-      warnings.join("; "),
-      new Date().toISOString(),
-      runId
-    );
+    await db
+      .from("kraven_discovery_runs")
+      .update({
+        total_found: stats.totalFound,
+        new_added: stats.newAdded,
+        duplicates_skipped: stats.duplicatesSkipped,
+        expired_flagged: stats.expiredFlagged,
+        status: "completed",
+        error: warnings.join("; "),
+        completed_at: new Date().toISOString(),
+      })
+      .eq("id", runId)
+      .eq("user_id", userId);
 
-    onProgress?.(100, `Discovery complete: ${stats.newAdded} new, ${stats.duplicatesSkipped} deduped.`);
+    await onProgress?.(100, `Discovery complete: ${stats.newAdded} new, ${stats.duplicatesSkipped} deduped.`);
 
     return {
       runId,
@@ -367,12 +369,15 @@ export async function executeDiscoveryPipeline(
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    dbRun(
-      `UPDATE discovery_runs SET status = 'failed', error = ?, completed_at = ? WHERE id = ?`,
-      msg,
-      new Date().toISOString(),
-      runId
-    );
+    await db
+      .from("kraven_discovery_runs")
+      .update({
+        status: "failed",
+        error: msg,
+        completed_at: new Date().toISOString(),
+      })
+      .eq("id", runId)
+      .eq("user_id", userId);
     logEvent("error", "discovery_run_failed", { userId, runId, error: msg });
     throw err;
   }
@@ -381,36 +386,38 @@ export async function executeDiscoveryPipeline(
 const UNREACHABLE_MAX_ATTEMPTS = 3;
 const UNREACHABLE_MIN_SPAN_MS = 48 * 60 * 60 * 1000;
 
-/**
- * Expiry sweep ported from ai-job-search/tools/rank_state.py:
- * 1. Marks active internships whose explicit deadline < today as `expired`.
- * 2. Optionally checks live URLs (retiring `unreachable` -> `expired` after 3 attempts >= 48h apart,
- *    or immediately on HTTP 404/410).
- */
 export async function runExpirySweep(
   userId: string,
-  checkLiveUrls = false
+  checkLiveUrls = false,
+  accessToken?: string
 ): Promise<{ checked: number; expiredByDeadline: number; expiredByUrl: number; unreachable: number }> {
   const today = new Date().toISOString().slice(0, 10);
   const now = new Date().toISOString();
+  const db = await getDbClient(accessToken);
 
-  const rows = dbAll<InternshipRow>(
-    `SELECT * FROM internships WHERE user_id = ? AND status IN ('active', 'unreachable')`,
-    userId
-  );
+  const { data: rawRows } = await db
+    .from("kraven_internships")
+    .select("*")
+    .eq("user_id", userId)
+    .in("status", ["active", "unreachable"]);
 
+  const rows = (rawRows || []) as InternshipRow[];
   let expiredByDeadline = 0;
   let expiredByUrl = 0;
   let unreachable = 0;
 
   for (const row of rows) {
     if (row.deadline && /^\d{4}-\d{2}-\d{2}$/.test(row.deadline) && row.deadline < today) {
-      dbRun(
-        `UPDATE internships SET status = 'expired', is_accepting_applications = 0, last_checked_at = ?, updated_at = ? WHERE id = ?`,
-        now,
-        now,
-        row.id
-      );
+      await db
+        .from("kraven_internships")
+        .update({
+          status: "expired",
+          is_accepting_applications: 0,
+          last_checked_at: now,
+          updated_at: now,
+        })
+        .eq("id", row.id)
+        .eq("user_id", userId);
       expiredByDeadline += 1;
       continue;
     }
@@ -425,20 +432,29 @@ export async function runExpirySweep(
         signal: AbortSignal.timeout(6000),
       });
       if (res.status === 404 || res.status === 410) {
-        dbRun(
-          `UPDATE internships SET status = 'expired', is_accepting_applications = 0, last_checked_at = ?, updated_at = ? WHERE id = ?`,
-          now,
-          now,
-          row.id
-        );
+        await db
+          .from("kraven_internships")
+          .update({
+            status: "expired",
+            is_accepting_applications: 0,
+            last_checked_at: now,
+            updated_at: now,
+          })
+          .eq("id", row.id)
+          .eq("user_id", userId);
         expiredByUrl += 1;
       } else if (res.ok) {
-        dbRun(
-          `UPDATE internships SET status = 'active', unreachable_attempts = 0, first_unreachable_at = NULL, last_checked_at = ?, updated_at = ? WHERE id = ?`,
-          now,
-          now,
-          row.id
-        );
+        await db
+          .from("kraven_internships")
+          .update({
+            status: "active",
+            unreachable_attempts: 0,
+            first_unreachable_at: null,
+            last_checked_at: now,
+            updated_at: now,
+          })
+          .eq("id", row.id)
+          .eq("user_id", userId);
       } else {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -447,24 +463,31 @@ export async function runExpirySweep(
       const firstAt = row.first_unreachable_at || now;
       const elapsed = Date.now() - new Date(firstAt).getTime();
       if (attempts >= UNREACHABLE_MAX_ATTEMPTS && elapsed >= UNREACHABLE_MIN_SPAN_MS) {
-        dbRun(
-          `UPDATE internships SET status = 'expired', is_accepting_applications = 0, unreachable_attempts = ?, first_unreachable_at = ?, last_checked_at = ?, updated_at = ? WHERE id = ?`,
-          attempts,
-          firstAt,
-          now,
-          now,
-          row.id
-        );
+        await db
+          .from("kraven_internships")
+          .update({
+            status: "expired",
+            is_accepting_applications: 0,
+            unreachable_attempts: attempts,
+            first_unreachable_at: firstAt,
+            last_checked_at: now,
+            updated_at: now,
+          })
+          .eq("id", row.id)
+          .eq("user_id", userId);
         expiredByUrl += 1;
       } else {
-        dbRun(
-          `UPDATE internships SET status = 'unreachable', unreachable_attempts = ?, first_unreachable_at = ?, last_checked_at = ?, updated_at = ? WHERE id = ?`,
-          attempts,
-          firstAt,
-          now,
-          now,
-          row.id
-        );
+        await db
+          .from("kraven_internships")
+          .update({
+            status: "unreachable",
+            unreachable_attempts: attempts,
+            first_unreachable_at: firstAt,
+            last_checked_at: now,
+            updated_at: now,
+          })
+          .eq("id", row.id)
+          .eq("user_id", userId);
         unreachable += 1;
       }
     }
@@ -473,24 +496,32 @@ export async function runExpirySweep(
   return { checked: rows.length, expiredByDeadline, expiredByUrl, unreachable };
 }
 
-export function reclassifyStoredInternships(userId?: string): number {
-  const rows = userId
-    ? dbAll<InternshipRow>(`SELECT * FROM internships WHERE user_id = ?`, userId)
-    : dbAll<InternshipRow>(`SELECT * FROM internships`);
+export async function reclassifyStoredInternships(
+  userId: string,
+  accessToken?: string
+): Promise<number> {
+  const db = await getDbClient(accessToken);
+  const { data: rawRows } = await db
+    .from("kraven_internships")
+    .select("*")
+    .eq("user_id", userId);
 
+  const rows = (rawRows || []) as InternshipRow[];
   let updated = 0;
   const now = new Date().toISOString();
   for (const r of rows) {
     const nextRegion = classifyRegion(r.location, r.cleaned_description, r.title);
     const nextDomains = JSON.stringify(classifyDomains(r.title, r.cleaned_description));
     if (nextRegion !== r.region || nextDomains !== r.domain_tags_json) {
-      dbRun(
-        `UPDATE internships SET region = ?, domain_tags_json = ?, updated_at = ? WHERE id = ?`,
-        nextRegion,
-        nextDomains,
-        now,
-        r.id
-      );
+      await db
+        .from("kraven_internships")
+        .update({
+          region: nextRegion,
+          domain_tags_json: nextDomains,
+          updated_at: now,
+        })
+        .eq("id", r.id)
+        .eq("user_id", userId);
       updated += 1;
     }
   }

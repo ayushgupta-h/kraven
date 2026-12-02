@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUser, UnauthorizedError } from "@/lib/auth/session";
-import { dbGet, dbRun } from "@/lib/db";
+import { requireUserContext, UnauthorizedError } from "@/lib/auth/session";
 import { mapInternshipRow } from "@/lib/discovery/service";
 import { getMatchForInternship } from "@/lib/matching/evaluator";
 
@@ -9,23 +8,29 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireUser();
+    const { user, db, accessToken } = await requireUserContext();
     const { id } = await context.params;
-    const row = dbGet<Parameters<typeof mapInternshipRow>[0]>(
-      `SELECT * FROM internships WHERE id = ? AND user_id = ?`,
-      id,
-      user.id
-    );
+
+    const { data: row } = await db
+      .from("kraven_internships")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
     if (!row) {
       return NextResponse.json({ error: "Internship not found" }, { status: 404 });
     }
-    const internship = mapInternshipRow(row);
-    const match = getMatchForInternship(user.id, id);
-    const application = dbGet<Record<string, unknown>>(
-      `SELECT * FROM applications WHERE user_id = ? AND internship_id = ?`,
-      user.id,
-      id
-    );
+    const internship = mapInternshipRow(row as Parameters<typeof mapInternshipRow>[0]);
+    const [match, { data: application }] = await Promise.all([
+      getMatchForInternship(user.id, id, accessToken),
+      db
+        .from("kraven_applications")
+        .select("*")
+        .eq("user_id", user.id)
+        .eq("internship_id", id)
+        .maybeSingle(),
+    ]);
     return NextResponse.json({ internship, match, application: application ?? null });
   } catch (err) {
     if (err instanceof UnauthorizedError) {
@@ -40,9 +45,9 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireUser();
+    const { user, db } = await requireUserContext();
     const { id } = await context.params;
-    dbRun(`DELETE FROM internships WHERE id = ? AND user_id = ?`, id, user.id);
+    await db.from("kraven_internships").delete().eq("id", id).eq("user_id", user.id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof UnauthorizedError) {

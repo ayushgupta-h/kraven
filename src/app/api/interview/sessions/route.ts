@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     const typeParam = searchParams.get("type");
     const opportunityType: OpportunityType | undefined =
       typeParam === "job" || typeParam === "internship" ? typeParam : undefined;
-    const sessions = listInterviewSessions(user.id, opportunityType);
+    const sessions = await listInterviewSessions(user.id, opportunityType);
     return NextResponse.json({ sessions });
   } catch (err) {
     if (err instanceof UnauthorizedError) return NextResponse.json({ error: err.message }, { status: 401 });

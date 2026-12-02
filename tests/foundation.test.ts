@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { resetDbForTests, dbGet, dbRun } from "@/lib/db";
+import { resetDbForTests, getDbClient } from "@/lib/db";
 import {
   hashPassword,
   verifyPassword,
@@ -34,22 +34,22 @@ describe("Foundation: Crypto, DB, Logger, Orchestrator Utils", () => {
     expect(decryptSecret(enc)).toBe(secret);
   });
 
-  it("initializes SQLite schema and performs CRUD without null-prototype issues", () => {
+  it("initializes in-memory Supabase store and performs CRUD cleanly", async () => {
+    const db = await getDbClient();
     const now = new Date().toISOString();
-    dbRun(
-      `INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
-      "u1",
-      "student@univ.edu",
-      "Aarav",
-      hashPassword("pass1234"),
-      now
-    );
-    const user = dbGet<{ id: string; email: string; name: string }>(
-      `SELECT id, email, name FROM users WHERE id = ?`,
-      "u1"
-    );
-    expect(user).toEqual({ id: "u1", email: "student@univ.edu", name: "Aarav" });
-    expect(Object.getPrototypeOf(user)).toBe(Object.prototype);
+    await db.from("kraven_profiles").insert({
+      user_id: "u1",
+      headline: "AI Intern Candidate",
+      skills_json: JSON.stringify(["Python", "TypeScript"]),
+      updated_at: now,
+    });
+    const { data: profile } = await db
+      .from("kraven_profiles")
+      .select("user_id, headline")
+      .eq("user_id", "u1")
+      .maybeSingle();
+    expect(profile).toEqual({ user_id: "u1", headline: "AI Intern Candidate" });
+    expect(Object.getPrototypeOf(profile)).toBe(Object.prototype);
   });
 
   it("redacts API keys from logs", () => {

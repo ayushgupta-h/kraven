@@ -61,7 +61,7 @@ const ProfileUpdateSchema = z.object({
 export async function GET() {
   try {
     const user = await requireUser();
-    const profile = getOrCreateProfile(user.id);
+    const profile = await getOrCreateProfile(user.id);
     return NextResponse.json({ profile });
   } catch (err) {
     if (err instanceof UnauthorizedError) {
@@ -85,7 +85,7 @@ export async function PUT(req: Request) {
         { status: 400 }
       );
     }
-    const profile = saveProfile(user.id, parsed.data);
+    const profile = await saveProfile(user.id, parsed.data);
     return NextResponse.json({ profile });
   } catch (err) {
     if (err instanceof UnauthorizedError) {

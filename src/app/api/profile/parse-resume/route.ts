@@ -54,10 +54,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const existing = getOrCreateProfile(user.id);
+    const existing = await getOrCreateProfile(user.id);
     const { extracted, aiProvider } = await parseResumeWithAi(user.id, rawText);
 
-    const updated = saveProfile(user.id, {
+    const updated = await saveProfile(user.id, {
       headline: extracted.headline || existing.headline,
       phone: extracted.phone || existing.phone,
       location: extracted.location || existing.location,

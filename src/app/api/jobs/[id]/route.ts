@@ -9,7 +9,7 @@ export async function GET(
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const job = getBackgroundJob(user.id, id);
+    const job = await getBackgroundJob(user.id, id);
     if (!job) {
       return NextResponse.json({ error: "Job not found" }, { status: 404 });
     }

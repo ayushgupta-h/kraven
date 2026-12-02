@@ -5,7 +5,7 @@ import { listBackgroundJobs } from "@/lib/jobs/worker";
 export async function GET() {
   try {
     const user = await requireUser();
-    const jobs = listBackgroundJobs(user.id, 15);
+    const jobs = await listBackgroundJobs(user.id, 15);
     return NextResponse.json({ jobs });
   } catch (err) {
     if (err instanceof UnauthorizedError) {

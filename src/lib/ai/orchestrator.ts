@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { z } from "zod";
-import { dbGet, dbRun } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { decryptSecret } from "@/lib/auth/crypto";
 import { logEvent, redactSecrets } from "@/lib/security/logger";
 
@@ -16,6 +16,7 @@ export interface ProviderCredentials {
 export interface AiCompletionRequest {
   taskType: string;
   userId?: string;
+  accessToken?: string;
   systemPrompt: string;
   userPrompt: string;
   temperature?: number;
@@ -81,20 +82,23 @@ export function parseProviderOrder(raw?: string): AiProviderName[] {
   return parsed;
 }
 
-export function getEffectiveCredentials(
+export async function getEffectiveCredentials(
   userId?: string,
-  override?: Partial<ProviderCredentials>
-): ProviderCredentials {
+  override?: Partial<ProviderCredentials>,
+  accessToken?: string
+): Promise<ProviderCredentials> {
   let row: UserSettingsRow | undefined;
   if (userId) {
     try {
-      row = dbGet<UserSettingsRow>(
-        `SELECT provider_order, encrypted_groq_key, encrypted_openrouter_key,
-                encrypted_gemini_key, encrypted_firecrawl_key,
-                groq_model, openrouter_model, gemini_model
-         FROM user_settings WHERE user_id = ?`,
-        userId
-      );
+      const db = await getDbClient(accessToken);
+      const { data } = await db
+        .from("kraven_settings")
+        .select(
+          "provider_order, encrypted_groq_key, encrypted_openrouter_key, encrypted_gemini_key, encrypted_firecrawl_key, groq_model, openrouter_model, gemini_model"
+        )
+        .eq("user_id", userId)
+        .maybeSingle();
+      row = (data as UserSettingsRow | null) ?? undefined;
     } catch {
       row = undefined;
     }
@@ -139,8 +143,9 @@ export function getEffectiveCredentials(
   return { order, keys, models, firecrawlKey };
 }
 
-function recordAiCallLog(params: {
+async function recordAiCallLog(params: {
   userId?: string;
+  accessToken?: string;
   taskType: string;
   provider: string;
   model: string;
@@ -148,23 +153,22 @@ function recordAiCallLog(params: {
   latencyMs: number;
   fallbackFrom?: string;
   error?: string;
-}): void {
+}): Promise<void> {
+  if (!params.userId) return;
   try {
-    dbRun(
-      `INSERT INTO ai_call_logs
-       (id, user_id, task_type, provider, model, status, latency_ms, fallback_from, error, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      crypto.randomUUID(),
-      params.userId ?? null,
-      params.taskType,
-      params.provider,
-      params.model,
-      params.status,
-      params.latencyMs,
-      params.fallbackFrom ?? "",
-      params.error ? redactSecrets(params.error).slice(0, 500) : "",
-      new Date().toISOString()
-    );
+    const db = await getDbClient(params.accessToken);
+    await db.from("kraven_ai_call_logs").insert({
+      id: crypto.randomUUID(),
+      user_id: params.userId,
+      task_type: params.taskType,
+      provider: params.provider,
+      model: params.model,
+      status: params.status,
+      latency_ms: params.latencyMs,
+      fallback_from: params.fallbackFrom ?? "",
+      error: params.error ? redactSecrets(params.error).slice(0, 500) : "",
+      created_at: new Date().toISOString(),
+    });
   } catch {
     // Logging must never break AI execution.
   }
@@ -360,7 +364,7 @@ async function executeProvider(
 }
 
 export async function completeText(req: AiCompletionRequest): Promise<AiCompletionResult> {
-  const creds = getEffectiveCredentials(req.userId, req.overrideConfig);
+  const creds = await getEffectiveCredentials(req.userId, req.overrideConfig, req.accessToken);
   const failovers: AiFailoverAttempt[] = [];
 
   for (const provider of creds.order) {
@@ -369,8 +373,9 @@ export async function completeText(req: AiCompletionRequest): Promise<AiCompleti
       const { content, model } = await executeProvider(provider, creds, req);
       const latencyMs = Date.now() - started;
       const fallbackFrom = failovers.length > 0 ? failovers[0].provider : "";
-      recordAiCallLog({
+      await recordAiCallLog({
         userId: req.userId,
+        accessToken: req.accessToken,
         taskType: req.taskType,
         provider,
         model,
@@ -384,8 +389,9 @@ export async function completeText(req: AiCompletionRequest): Promise<AiCompleti
       const message = redactSecrets(err instanceof Error ? err.message : String(err));
       const model = creds.models[provider];
       failovers.push({ provider, model, error: message, latencyMs });
-      recordAiCallLog({
+      await recordAiCallLog({
         userId: req.userId,
+        accessToken: req.accessToken,
         taskType: req.taskType,
         provider,
         model,
@@ -431,7 +437,7 @@ export async function completeJson<TSchema extends z.ZodTypeAny>(
   req: AiCompletionRequest,
   schema: TSchema
 ): Promise<AiJsonResult<z.output<TSchema>>> {
-  const creds = getEffectiveCredentials(req.userId, req.overrideConfig);
+  const creds = await getEffectiveCredentials(req.userId, req.overrideConfig, req.accessToken);
   const failovers: AiFailoverAttempt[] = [];
 
   for (const provider of creds.order) {
@@ -445,8 +451,9 @@ export async function completeJson<TSchema extends z.ZodTypeAny>(
       const jsonText = extractJsonSubstring(content);
       const parsed = schema.parse(JSON.parse(jsonText)) as z.output<TSchema>;
       const latencyMs = Date.now() - started;
-      recordAiCallLog({
+      await recordAiCallLog({
         userId: req.userId,
+        accessToken: req.accessToken,
         taskType: req.taskType,
         provider,
         model,
@@ -464,8 +471,9 @@ export async function completeJson<TSchema extends z.ZodTypeAny>(
         error: message,
         latencyMs,
       });
-      recordAiCallLog({
+      await recordAiCallLog({
         userId: req.userId,
+        accessToken: req.accessToken,
         taskType: req.taskType,
         provider,
         model: creds.models[provider],
@@ -480,7 +488,10 @@ export async function completeJson<TSchema extends z.ZodTypeAny>(
   throw new Error(`All AI providers failed JSON synthesis (${summary})`);
 }
 
-export async function testAllProviders(userId?: string): Promise<{
+export async function testAllProviders(
+  userId?: string,
+  accessToken?: string
+): Promise<{
   providers: Array<{
     provider: AiProviderName | "firecrawl";
     ok: boolean;
@@ -489,7 +500,7 @@ export async function testAllProviders(userId?: string): Promise<{
     error?: string;
   }>;
 }> {
-  const creds = getEffectiveCredentials(userId);
+  const creds = await getEffectiveCredentials(userId, undefined, accessToken);
   const results: Array<{
     provider: AiProviderName | "firecrawl";
     ok: boolean;

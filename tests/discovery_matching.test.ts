@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { resetDbForTests, dbRun, dbAll } from "@/lib/db";
+import { resetDbForTests, getDbClient } from "@/lib/db";
 import {
   classifyDomains,
   classifyRawInternship,
@@ -17,19 +17,10 @@ import { listApplications, upsertApplication } from "@/lib/tracker/tracker-servi
 describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", () => {
   const userId = "test-student-1";
 
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.DATABASE_PATH = ":memory:";
     resetDbForTests();
-    const now = new Date().toISOString();
-    dbRun(
-      `INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
-      userId,
-      "student@test.edu",
-      "Riya Sharma",
-      "hash",
-      now
-    );
-    getOrCreateProfile(userId);
+    await getOrCreateProfile(userId);
   });
 
   afterEach(() => {
@@ -93,12 +84,12 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
       },
     ];
 
-    const first = ingestRawInternships(userId, batch);
+    const first = await ingestRawInternships(userId, batch);
     expect(first.newAdded).toBe(2);
     expect(first.duplicatesSkipped).toBe(0);
     expect(first.expiredFlagged).toBe(1);
 
-    const second = ingestRawInternships(userId, batch);
+    const second = await ingestRawInternships(userId, batch);
     expect(second.newAdded).toBe(0);
     expect(second.duplicatesSkipped).toBe(2);
 
@@ -106,8 +97,8 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
     expect(sweep.checked).toBeGreaterThanOrEqual(1);
   });
 
-  it("evaluates eligibility gates and transparent 4-pillar score", () => {
-    const profile = saveProfile(userId, {
+  it("evaluates eligibility gates and transparent 4-pillar score", async () => {
+    const profile = await saveProfile(userId, {
       academicYear: "3rd Year B.Tech",
       graduationDate: "2027-05",
       skills: ["Python", "PyTorch", "RAG", "FastAPI"],
@@ -117,7 +108,7 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
       projects: [{ name: "RAG Copilot", description: "Built RAG", techStack: ["LangChain"] }],
     });
 
-    ingestRawInternships(userId, [
+    await ingestRawInternships(userId, [
       {
         title: "GenAI Intern",
         company: "BharatAI",
@@ -138,10 +129,12 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
       },
     ]);
 
-    const rows = dbAll<Parameters<typeof mapInternshipRow>[0]>(
-      `SELECT * FROM internships WHERE user_id = ?`,
-      userId
-    ).map(mapInternshipRow);
+    const db = await getDbClient();
+    const { data: rawRows } = await db
+      .from("kraven_internships")
+      .select("*")
+      .eq("user_id", userId);
+    const rows = ((rawRows || []) as Parameters<typeof mapInternshipRow>[0][]).map(mapInternshipRow);
 
     const indiaRole = rows.find((r) => r.company === "BharatAI")!;
     const usDefense = rows.find((r) => r.company === "GovAero")!;
@@ -175,7 +168,7 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
     expect(isJobCandidate("Software Engineering Intern", "12-week summer internship")).toBe(false);
     expect(isInternshipCandidate("Software Engineering Intern", "12-week summer internship")).toBe(true);
 
-    const internIngest = ingestRawInternships(
+    const internIngest = await ingestRawInternships(
       userId,
       [
         {
@@ -191,7 +184,7 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
       "internship"
     );
 
-    const jobIngest = ingestRawInternships(
+    const jobIngest = await ingestRawInternships(
       userId,
       [
         {
@@ -208,10 +201,12 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
       "job"
     );
 
-    const rows = dbAll<Parameters<typeof mapInternshipRow>[0]>(
-      `SELECT * FROM internships WHERE user_id = ?`,
-      userId
-    ).map(mapInternshipRow);
+    const db = await getDbClient();
+    const { data: rawRows } = await db
+      .from("kraven_internships")
+      .select("*")
+      .eq("user_id", userId);
+    const rows = ((rawRows || []) as Parameters<typeof mapInternshipRow>[0][]).map(mapInternshipRow);
 
     const internItem = rows.find((r) => r.id === internIngest.newIds[0])!;
     const jobItem = rows.find((r) => r.id === jobIngest.newIds[0])!;
@@ -220,11 +215,11 @@ describe("Discovery Classifier, Deduplication, Expiry Sweep & Matching Engine", 
     expect(jobItem.duration).toBe("Full-Time");
     expect(jobItem.experienceLevel).toBe("Senior / Staff");
 
-    upsertApplication({ userId, internshipId: internItem.id, status: "saved" });
-    upsertApplication({ userId, internshipId: jobItem.id, status: "applied" });
+    await upsertApplication({ userId, internshipId: internItem.id, status: "saved" });
+    await upsertApplication({ userId, internshipId: jobItem.id, status: "applied" });
 
-    const internApps = listApplications(userId, "internship");
-    const jobApps = listApplications(userId, "job");
+    const internApps = await listApplications(userId, "internship");
+    const jobApps = await listApplications(userId, "job");
     expect(internApps).toHaveLength(1);
     expect(internApps[0].title).toBe("AI Engineering Intern");
     expect(jobApps).toHaveLength(1);

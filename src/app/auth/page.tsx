@@ -14,10 +14,12 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setNotice("");
     setLoading(true);
     try {
       const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
@@ -30,6 +32,14 @@ export default function AuthPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Authentication failed");
+        setLoading(false);
+        return;
+      }
+      if (data.needsEmailConfirmation) {
+        setNotice(
+          data.message ||
+            "Account created! Please check your email to confirm your address before signing in."
+        );
         setLoading(false);
         return;
       }
@@ -72,6 +82,7 @@ export default function AuthPage() {
                 onClick={() => {
                   setMode(tab);
                   setError("");
+                  setNotice("");
                 }}
                 className={`relative z-10 py-2 rounded-lg text-xs font-display font-semibold transition-colors ${
                   active ? "text-white" : "text-zinc-400 hover:text-zinc-200"
@@ -144,6 +155,12 @@ export default function AuthPage() {
           {error && (
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-300">
               {error}
+            </div>
+          )}
+
+          {notice && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono text-emerald-300">
+              {notice}
             </div>
           )}
 

@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const typeParam = searchParams.get("type");
     const opportunityType: OpportunityType | undefined =
       typeParam === "job" || typeParam === "internship" ? typeParam : undefined;
-    const applications = listApplications(user.id, opportunityType);
+    const applications = await listApplications(user.id, opportunityType);
     return NextResponse.json({ applications });
   } catch (err) {
     if (err instanceof UnauthorizedError) return NextResponse.json({ error: err.message }, { status: 401 });
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     const parsed = CreateSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
-    const application = upsertApplication({
+    const application = await upsertApplication({
       userId: user.id,
       internshipId: parsed.data.internshipId,
       status: parsed.data.status,

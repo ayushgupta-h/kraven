@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser, UnauthorizedError } from "@/lib/auth/session";
+import { requireUserContext, UnauthorizedError } from "@/lib/auth/session";
 import { enqueueBackgroundJob } from "@/lib/jobs/worker";
 import { checkRateLimit } from "@/lib/security/rate-limiter";
 
@@ -18,7 +18,7 @@ const DiscoverSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const user = await requireUser();
+    const { user, accessToken } = await requireUserContext();
     const rl = checkRateLimit(`discover:${user.id}`, 8, 5 * 60 * 1000);
     if (!rl.allowed) {
       return NextResponse.json(
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const job = enqueueBackgroundJob(user.id, "discovery_run", parsed.data);
+    const job = await enqueueBackgroundJob(user.id, "discovery_run", parsed.data, accessToken);
     return NextResponse.json({ job }, { status: 202 });
   } catch (err) {
     if (err instanceof UnauthorizedError) {

@@ -19,7 +19,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid internshipIds list" }, { status: 400 });
     }
 
-    const result = bulkUpsertApplications({
+    const result = await bulkUpsertApplications({
       userId: user.id,
       internshipIds: parsed.data.internshipIds,
       status: parsed.data.status,

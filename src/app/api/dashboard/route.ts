@@ -1,104 +1,117 @@
 import { NextResponse } from "next/server";
-import { requireUser, UnauthorizedError } from "@/lib/auth/session";
-import { dbAll, dbGet } from "@/lib/db";
+import { requireUserContext, UnauthorizedError } from "@/lib/auth/session";
 import { getOrCreateProfile } from "@/lib/profile/profile-service";
 import { listApplications } from "@/lib/tracker/tracker-service";
 import { listBackgroundJobs } from "@/lib/jobs/worker";
 import { getEffectiveCredentials } from "@/lib/ai/orchestrator";
-
 import type { OpportunityType } from "@/lib/discovery/types";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-    const user = await requireUser();
+    const { user, db, accessToken } = await requireUserContext();
     const { searchParams } = new URL(req.url);
     const typeParam = searchParams.get("type");
     const opportunityType: OpportunityType | undefined =
       typeParam === "job" || typeParam === "internship" ? typeParam : undefined;
 
-    const profile = getOrCreateProfile(user.id);
-    const creds = getEffectiveCredentials(user.id);
+    let internQuery = db
+      .from("kraven_internships")
+      .select("id, title, company, region, work_mode, stipend_text, deadline, source_name, status, opportunity_type")
+      .eq("user_id", user.id);
+    if (opportunityType) {
+      internQuery = internQuery.eq("opportunity_type", opportunityType);
+    }
 
-    const counts = opportunityType
-      ? dbGet<{
-          total: number;
-          active: number;
-          expired: number;
-          scored: number;
-          strong_fits: number;
-        }>(
-          `SELECT
-            COUNT(*) AS total,
-            SUM(CASE WHEN i.status = 'active' THEN 1 ELSE 0 END) AS active,
-            SUM(CASE WHEN i.status = 'expired' THEN 1 ELSE 0 END) AS expired,
-            COUNT(m.id) AS scored,
-            SUM(CASE WHEN m.overall_score >= 70 AND m.eligibility_gate != 'FAIL' THEN 1 ELSE 0 END) AS strong_fits
-           FROM internships i
-           LEFT JOIN match_evaluations m ON m.internship_id = i.id AND m.user_id = i.user_id
-           WHERE i.user_id = ? AND i.opportunity_type = ?`,
-          user.id,
-          opportunityType
-        )
-      : dbGet<{
-          total: number;
-          active: number;
-          expired: number;
-          scored: number;
-          strong_fits: number;
-        }>(
-          `SELECT
-            COUNT(*) AS total,
-            SUM(CASE WHEN i.status = 'active' THEN 1 ELSE 0 END) AS active,
-            SUM(CASE WHEN i.status = 'expired' THEN 1 ELSE 0 END) AS expired,
-            COUNT(m.id) AS scored,
-            SUM(CASE WHEN m.overall_score >= 70 AND m.eligibility_gate != 'FAIL' THEN 1 ELSE 0 END) AS strong_fits
-           FROM internships i
-           LEFT JOIN match_evaluations m ON m.internship_id = i.id AND m.user_id = i.user_id
-           WHERE i.user_id = ?`,
-          user.id
-        );
+    const [
+      profile,
+      creds,
+      { data: internshipRows },
+      { data: matchRows },
+      applications,
+      jobs,
+      { data: aiLogsRows },
+    ] = await Promise.all([
+      getOrCreateProfile(user.id, accessToken),
+      getEffectiveCredentials(user.id, undefined, accessToken),
+      internQuery,
+      db
+        .from("kraven_match_evaluations")
+        .select("internship_id, overall_score, fit_band, eligibility_gate, matching_skills_json")
+        .eq("user_id", user.id),
+      listApplications(user.id, opportunityType, accessToken),
+      listBackgroundJobs(user.id, 6, accessToken),
+      db
+        .from("kraven_ai_call_logs")
+        .select("provider, model, status, latency_ms, fallback_from, task_type, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(8),
+    ]);
 
-    const topMatchRows = opportunityType
-      ? dbAll<Record<string, unknown>>(
-          `SELECT i.id, i.title, i.company, i.region, i.work_mode, i.stipend_text, i.deadline, i.source_name,
-                  m.overall_score, m.fit_band, m.eligibility_gate, m.matching_skills_json
-           FROM internships i
-           JOIN match_evaluations m ON m.internship_id = i.id AND m.user_id = i.user_id
-           WHERE i.user_id = ? AND i.opportunity_type = ? AND i.status = 'active' AND m.eligibility_gate != 'FAIL'
-           ORDER BY m.overall_score DESC
-           LIMIT 6`,
-          user.id,
-          opportunityType
-        )
-      : dbAll<Record<string, unknown>>(
-          `SELECT i.id, i.title, i.company, i.region, i.work_mode, i.stipend_text, i.deadline, i.source_name,
-                  m.overall_score, m.fit_band, m.eligibility_gate, m.matching_skills_json
-           FROM internships i
-           JOIN match_evaluations m ON m.internship_id = i.id AND m.user_id = i.user_id
-           WHERE i.user_id = ? AND i.status = 'active' AND m.eligibility_gate != 'FAIL'
-           ORDER BY m.overall_score DESC
-           LIMIT 6`,
-          user.id
-        );
+    const internships = (internshipRows || []) as Record<string, unknown>[];
+    const matchByInternship = new Map(
+      ((matchRows || []) as Record<string, unknown>[]).map((m) => [String(m.internship_id), m])
+    );
 
-    const topMatches = topMatchRows.map((r) => ({
-      id: String(r.id),
-      title: String(r.title),
-      company: String(r.company),
-      region: String(r.region),
-      workMode: String(r.work_mode),
-      stipendText: String(r.stipend_text || "Not specified"),
-      deadline: r.deadline ? String(r.deadline) : null,
-      sourceName: String(r.source_name),
-      overallScore: Number(r.overall_score),
-      fitBand: String(r.fit_band),
-      eligibilityGate: String(r.eligibility_gate),
-      matchingSkills: JSON.parse(String(r.matching_skills_json || "[]")) as string[],
-    }));
+    let total = 0;
+    let active = 0;
+    let expired = 0;
+    let scored = 0;
+    let strongFits = 0;
+    const candidateTopMatches: Array<{
+      id: string;
+      title: string;
+      company: string;
+      region: string;
+      workMode: string;
+      stipendText: string;
+      deadline: string | null;
+      sourceName: string;
+      overallScore: number;
+      fitBand: string;
+      eligibilityGate: string;
+      matchingSkills: string[];
+    }> = [];
 
-    const applications = listApplications(user.id, opportunityType);
+    for (const r of internships) {
+      total += 1;
+      const status = String(r.status);
+      if (status === "active") active += 1;
+      else if (status === "expired") expired += 1;
+
+      const m = matchByInternship.get(String(r.id));
+      if (m) {
+        scored += 1;
+        const overallScore = Number(m.overall_score);
+        const eligGate = String(m.eligibility_gate);
+        if (overallScore >= 70 && eligGate !== "FAIL") {
+          strongFits += 1;
+        }
+        if (status === "active" && eligGate !== "FAIL") {
+          candidateTopMatches.push({
+            id: String(r.id),
+            title: String(r.title),
+            company: String(r.company),
+            region: String(r.region),
+            workMode: String(r.work_mode),
+            stipendText: String(r.stipend_text || "Not specified"),
+            deadline: r.deadline ? String(r.deadline) : null,
+            sourceName: String(r.source_name),
+            overallScore,
+            fitBand: String(m.fit_band),
+            eligibilityGate: eligGate,
+            matchingSkills: JSON.parse(String(m.matching_skills_json || "[]")) as string[],
+          });
+        }
+      }
+    }
+
+    const topMatches = candidateTopMatches
+      .sort((a, b) => b.overallScore - a.overallScore)
+      .slice(0, 6);
+
     const today = new Date().toISOString().slice(0, 10);
     const upcomingDeadlines = applications
       .filter((a) => a.deadline && a.deadline >= today && a.status !== "rejected" && a.status !== "selected")
@@ -109,13 +122,6 @@ export async function GET(req: Request) {
       .filter((a) => a.nextInterviewAt && a.nextInterviewAt >= today)
       .sort((a, b) => (a.nextInterviewAt || "").localeCompare(b.nextInterviewAt || ""))
       .slice(0, 5);
-
-    const jobs = listBackgroundJobs(user.id, 6);
-    const aiLogs = dbAll<Record<string, unknown>>(
-      `SELECT provider, model, status, latency_ms, fallback_from, task_type, created_at
-       FROM ai_call_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 8`,
-      user.id
-    );
 
     const profileCompleteness = [
       Boolean(profile.academicYear),
@@ -130,11 +136,11 @@ export async function GET(req: Request) {
       user,
       profileCompletenessPct: Math.round((profileCompleteness / 6) * 100),
       counts: {
-        totalDiscovered: Number(counts?.total || 0),
-        activeInternships: Number(counts?.active || 0),
-        expiredInternships: Number(counts?.expired || 0),
-        scoredInternships: Number(counts?.scored || 0),
-        strongFits: Number(counts?.strong_fits || 0),
+        totalDiscovered: total,
+        activeInternships: active,
+        expiredInternships: expired,
+        scoredInternships: scored,
+        strongFits,
         trackedApplications: applications.length,
         followUpsDue: applications.filter((a) => a.needsFollowUp).length,
       },
@@ -143,7 +149,7 @@ export async function GET(req: Request) {
       upcomingInterviews,
       jobs,
       providerOrder: creds.order,
-      aiLogs,
+      aiLogs: aiLogsRows || [],
     });
   } catch (err) {
     if (err instanceof UnauthorizedError) return NextResponse.json({ error: err.message }, { status: 401 });

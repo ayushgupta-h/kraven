@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { resetDbForTests, dbRun, dbAll } from "@/lib/db";
+import { resetDbForTests, getDbClient } from "@/lib/db";
 import { getOrCreateProfile, saveProfile } from "@/lib/profile/profile-service";
 import { ingestRawInternships, mapInternshipRow } from "@/lib/discovery/service";
 import { evaluateAndSaveMatch } from "@/lib/matching/evaluator";
@@ -21,21 +21,13 @@ import { generateSkillGapRoadmap } from "@/lib/roadmap/roadmap-service";
 describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
   const userId = "student-ats-1";
 
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.DATABASE_PATH = ":memory:";
     process.env.GROQ_API_KEY = "";
     process.env.OPENROUTER_API_KEY = "";
     process.env.GEMINI_API_KEY = "";
     resetDbForTests();
-    dbRun(
-      `INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
-      userId,
-      "student2@test.edu",
-      "Aarav Mehta",
-      "hash",
-      new Date().toISOString()
-    );
-    getOrCreateProfile(userId);
+    await getOrCreateProfile(userId);
   });
 
   afterEach(() => {
@@ -43,7 +35,7 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
   });
 
   it("analyzes ATS compatibility, detects echo traps, and tracks applications safely", async () => {
-    const profile = saveProfile(userId, {
+    const profile = await saveProfile(userId, {
       degree: "B.Tech",
       institution: "IIT Delhi",
       skills: ["Python", "FastAPI", "React", "TypeScript"],
@@ -59,7 +51,7 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
         "B.Tech IIT Delhi. Built DocChat reducing latency by 35% with Python and FastAPI. Hardworking team player.",
     });
 
-    const ingest = ingestRawInternships(userId, [
+    const ingest = await ingestRawInternships(userId, [
       {
         title: "Full-Stack AI Intern",
         company: "Lumina",
@@ -81,10 +73,12 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
       },
     ]);
 
-    const rows = dbAll<Parameters<typeof mapInternshipRow>[0]>(
-      `SELECT * FROM internships WHERE user_id = ?`,
-      userId
-    ).map(mapInternshipRow);
+    const db = await getDbClient();
+    const { data: rawRows } = await db
+      .from("kraven_internships")
+      .select("*")
+      .eq("user_id", userId);
+    const rows = ((rawRows || []) as Parameters<typeof mapInternshipRow>[0][]).map(mapInternshipRow);
     const lumina = rows.find((r) => r.id === ingest.newIds[0])!;
     const govsec = rows.find((r) => r.id === ingest.newIds[1])!;
 
@@ -97,23 +91,23 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
     expect(ats.atsScore).toBeGreaterThan(40);
 
     // Track with formula-like notes to verify CSV neutralization
-    const app = upsertApplication({
+    const app = await upsertApplication({
       userId,
       internshipId: lumina.id,
       status: "saved",
       notes: "=SUM(A1:A2)",
     });
-    updateApplication({
+    await updateApplication({
       userId,
       applicationId: app.id,
       status: "applied",
     });
 
-    const listed = listApplications(userId);
+    const listed = await listApplications(userId);
     expect(listed[0].status).toBe("applied");
     expect(listed[0].events.length).toBeGreaterThanOrEqual(2);
 
-    const csv = exportApplicationsCsv(userId);
+    const csv = await exportApplicationsCsv(userId);
     expect(csv).toContain(`"'=SUM(A1:A2)"`);
 
     // Evaluate both and generate roadmap (should exclude FAIL-vetoed govsec)
@@ -128,7 +122,7 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
   });
 
   it("bulk saves listed internships without downgrading existing ones and exports Excel with clickable apply links", async () => {
-    const ingest = ingestRawInternships(userId, [
+    const ingest = await ingestRawInternships(userId, [
       {
         title: "GenAI Engineering Intern",
         company: "Lumina",
@@ -154,7 +148,7 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
     const secondId = ingest.newIds[1];
 
     // Pre-mark first internship as applied with a formula-like note
-    upsertApplication({
+    await upsertApplication({
       userId,
       internshipId: firstId,
       status: "applied",
@@ -162,7 +156,7 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
     });
 
     // Bulk save both listed internships
-    const bulkResult = bulkUpsertApplications({
+    const bulkResult = await bulkUpsertApplications({
       userId,
       internshipIds: [firstId, secondId, "non-existent-id"],
       status: "saved",
@@ -172,7 +166,7 @@ describe("Assistant ATS, Tracker & Skill Gap Roadmap", () => {
     expect(bulkResult.skippedExistingCount).toBe(1);
     expect(bulkResult.notFoundCount).toBe(1);
 
-    const apps = listApplications(userId);
+    const apps = await listApplications(userId);
     expect(apps).toHaveLength(2);
     const firstApp = apps.find((a) => a.internshipId === firstId)!;
     const secondApp = apps.find((a) => a.internshipId === secondId)!;

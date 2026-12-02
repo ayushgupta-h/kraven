@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { dbAll } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { mapInternshipRow } from "@/lib/discovery/service";
 import type { OpportunityType } from "@/lib/discovery/types";
 import { listAllMatchesForUser } from "@/lib/matching/evaluator";
@@ -181,9 +181,10 @@ export async function buildInternshipsWorkbookBuffer(
 
 export async function exportApplicationsExcel(
   userId: string,
-  opportunityType?: OpportunityType
+  opportunityType?: OpportunityType,
+  accessToken?: string
 ): Promise<Buffer> {
-  const apps = listApplications(userId, opportunityType);
+  const apps = await listApplications(userId, opportunityType, accessToken);
   const rows: ExcelExportRow[] = apps.map((a) => ({
     title: a.title,
     company: a.company,
@@ -214,19 +215,22 @@ export async function exportApplicationsExcel(
 
 export async function exportSelectedInternshipsExcel(
   userId: string,
-  internshipIds: string[]
+  internshipIds: string[],
+  accessToken?: string
 ): Promise<Buffer> {
   const uniqueIds = Array.from(
     new Set(internshipIds.map((id) => id.trim()).filter((id) => id.length > 0))
   );
 
-  const rawRows = dbAll<Record<string, unknown>>(
-    `SELECT * FROM internships WHERE user_id = ? ORDER BY discovered_at DESC`,
-    userId
-  );
+  const db = await getDbClient(accessToken);
+  const { data: rawRows } = await db
+    .from("kraven_internships")
+    .select("*")
+    .eq("user_id", userId)
+    .order("discovered_at", { ascending: false });
 
   const mappedById = new Map(
-    rawRows.map((row) => {
+    ((rawRows || []) as Record<string, unknown>[]).map((row) => {
       const normalized = mapInternshipRow(row as unknown as Parameters<typeof mapInternshipRow>[0]);
       return [normalized.id, normalized] as const;
     })
@@ -239,10 +243,11 @@ export async function exportSelectedInternshipsExcel(
           .filter((item): item is NonNullable<typeof item> => Boolean(item))
       : Array.from(mappedById.values());
 
-  const matches = listAllMatchesForUser(userId);
-  const appsByInternshipId = new Map(
-    listApplications(userId).map((a) => [a.internshipId, a] as const)
-  );
+  const [matches, apps] = await Promise.all([
+    listAllMatchesForUser(userId, accessToken),
+    listApplications(userId, undefined, accessToken),
+  ]);
+  const appsByInternshipId = new Map(apps.map((a) => [a.internshipId, a] as const));
 
   const rows: ExcelExportRow[] = selectedList.map((item) => {
     const match = matches.get(item.id);

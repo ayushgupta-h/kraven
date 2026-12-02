@@ -1,11 +1,8 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { dbGet, dbRun } from "@/lib/db";
-import { hashPassword } from "@/lib/auth/crypto";
-import { createSessionForUser } from "@/lib/auth/session";
-import { getOrCreateProfile } from "@/lib/profile/profile-service";
+import { mapSupabaseAuthUser } from "@/lib/auth/session";
 import { checkRateLimit } from "@/lib/security/rate-limiter";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
@@ -33,47 +30,72 @@ export async function POST(req: Request) {
       );
     }
 
-    const existing = dbGet<{ id: string }>(
-      `SELECT id FROM users WHERE email = ?`,
-      parsed.data.email
-    );
-    if (existing) {
+    const origin = new URL(req.url).origin;
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.auth.signUp({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      options: {
+        data: { name: parsed.data.name },
+        emailRedirectTo: `${origin}/auth/callback`,
+      },
+    });
+
+    if (error) {
+      const status = /already registered|already exists/i.test(error.message) ? 409 : 400;
+      return NextResponse.json({ error: error.message }, { status });
+    }
+
+    if (!data.user) {
+      return NextResponse.json({ error: "Registration failed" }, { status: 400 });
+    }
+
+    // Supabase returns empty identities when email confirmation is enabled and user already exists.
+    if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
       return NextResponse.json(
         { error: "An account with this email already exists." },
         { status: 409 }
       );
     }
 
-    const userId = crypto.randomUUID();
-    const now = new Date().toISOString();
-    const passwordHash = hashPassword(parsed.data.password);
+    if (data.session) {
+      const now = new Date().toISOString();
+      await supabase
+        .from("kraven_settings")
+        .upsert(
+          { user_id: data.user.id, updated_at: now },
+          { onConflict: "user_id", ignoreDuplicates: true }
+        );
+      await supabase.from("kraven_profiles").upsert(
+        {
+          user_id: data.user.id,
+          updated_at: now,
+          target_domains_json: JSON.stringify([
+            "AI/ML Engineering",
+            "Generative AI",
+            "Software Development",
+          ]),
+          target_regions_json: JSON.stringify(["India", "Remote"]),
+          preferred_work_modes_json: JSON.stringify(["remote", "hybrid", "onsite"]),
+          languages_json: JSON.stringify([{ language: "English", level: "Professional" }]),
+        },
+        { onConflict: "user_id", ignoreDuplicates: true }
+      );
 
-    dbRun(
-      `INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
-      userId,
-      parsed.data.email,
-      parsed.data.name,
-      passwordHash,
-      now
-    );
-
-    dbRun(
-      `INSERT INTO user_settings (user_id, updated_at) VALUES (?, ?)`,
-      userId,
-      now
-    );
-    getOrCreateProfile(userId);
-
-    await createSessionForUser(userId);
+      return NextResponse.json(
+        {
+          user: mapSupabaseAuthUser(data.user),
+          needsEmailConfirmation: false,
+        },
+        { status: 201 }
+      );
+    }
 
     return NextResponse.json(
       {
-        user: {
-          id: userId,
-          email: parsed.data.email,
-          name: parsed.data.name,
-          createdAt: now,
-        },
+        user: mapSupabaseAuthUser(data.user),
+        needsEmailConfirmation: true,
+        message: "Account created! Check your email to confirm your address before signing in.",
       },
       { status: 201 }
     );

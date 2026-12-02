@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import { z } from "zod";
-import { dbAll, dbGet, dbRun } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { completeJson } from "@/lib/ai/orchestrator";
-import type { NormalizedInternship } from "@/lib/discovery/types";
+import type { NormalizedInternship, OpportunityType } from "@/lib/discovery/types";
 import type { CandidateProfile } from "@/lib/profile/types";
 
 export interface InterviewQuestion {
@@ -52,15 +52,38 @@ const FinalScorecardSchema = z.object({
   readinessVerdict: z.string(),
 });
 
+function mapSessionRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    internshipId: String(row.internship_id),
+    roleTitle: String(row.role_title),
+    company: String(row.company),
+    difficulty: String(row.difficulty),
+    questions: JSON.parse(String(row.questions_json || "[]")) as InterviewQuestion[],
+    messages: JSON.parse(String(row.messages_json || "[]")) as InterviewMessage[],
+    feedback: row.feedback_json ? JSON.parse(String(row.feedback_json)) : null,
+    overallRating:
+      row.overall_rating !== null && row.overall_rating !== undefined
+        ? Number(row.overall_rating)
+        : null,
+    status: String(row.status),
+    aiProvider: String(row.ai_provider),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
 export async function generateInterviewQuestions(
   userId: string,
   profile: CandidateProfile,
-  internship: NormalizedInternship
+  internship: NormalizedInternship,
+  accessToken?: string
 ): Promise<{ questions: InterviewQuestion[]; aiProvider: string }> {
   try {
     const res = await completeJson(
       {
         userId,
+        accessToken,
         taskType: "interview_questions",
         systemPrompt:
           "You prepare students for technical and behavioral internship interviews. Ground questions in the role's stack and the student's projects.",
@@ -119,11 +142,13 @@ export async function startMockInterview(params: {
   profile: CandidateProfile;
   internship: NormalizedInternship;
   difficulty: string;
+  accessToken?: string;
 }) {
   const { questions, aiProvider } = await generateInterviewQuestions(
     params.userId,
     params.profile,
-    params.internship
+    params.internship,
+    params.accessToken
   );
 
   const opener =
@@ -140,25 +165,23 @@ export async function startMockInterview(params: {
   ];
 
   const id = crypto.randomUUID();
-  dbRun(
-    `INSERT INTO interview_sessions (
-      id, user_id, internship_id, role_title, company, difficulty,
-      questions_json, messages_json, status, ai_provider, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+  const db = await getDbClient(params.accessToken);
+  await db.from("kraven_interview_sessions").insert({
     id,
-    params.userId,
-    params.internship.id,
-    params.internship.title,
-    params.internship.company,
-    params.difficulty,
-    JSON.stringify(questions),
-    JSON.stringify(messages),
-    aiProvider,
-    now,
-    now
-  );
+    user_id: params.userId,
+    internship_id: params.internship.id,
+    role_title: params.internship.title,
+    company: params.internship.company,
+    difficulty: params.difficulty,
+    questions_json: JSON.stringify(questions),
+    messages_json: JSON.stringify(messages),
+    status: "active",
+    ai_provider: aiProvider,
+    created_at: now,
+    updated_at: now,
+  });
 
-  return getInterviewSession(params.userId, id)!;
+  return (await getInterviewSession(params.userId, id, params.accessToken))!;
 }
 
 export async function submitInterviewTurn(params: {
@@ -166,8 +189,9 @@ export async function submitInterviewTurn(params: {
   sessionId: string;
   answer: string;
   finish?: boolean;
+  accessToken?: string;
 }) {
-  const session = getInterviewSession(params.userId, params.sessionId);
+  const session = await getInterviewSession(params.userId, params.sessionId, params.accessToken);
   if (!session) throw new Error("Interview session not found");
 
   const now = new Date().toISOString();
@@ -186,6 +210,7 @@ export async function submitInterviewTurn(params: {
     const evalRes = await completeJson(
       {
         userId: params.userId,
+        accessToken: params.accessToken,
         taskType: "interview_turn_eval",
         systemPrompt: `You are a constructive technical interviewer evaluating a student's mock interview response for ${session.roleTitle} at ${session.company} (${session.difficulty} round). Score honestly 1-10 and ask a relevant follow-up question.`,
         userPrompt: `Question asked: "${lastQuestion}"
@@ -256,6 +281,7 @@ Return JSON: { "score": number (1-10), "feedback": string, "strengths": string[]
       const finalRes = await completeJson(
         {
           userId: params.userId,
+          accessToken: params.accessToken,
           taskType: "interview_final_scorecard",
           systemPrompt:
             "Summarize a student's mock interview performance into an honest, actionable final scorecard.",
@@ -286,68 +312,70 @@ Return JSON: { "score": number (1-10), "feedback": string, "strengths": string[]
     }
   }
 
-  dbRun(
-    `UPDATE interview_sessions SET
-      messages_json = ?, feedback_json = ?, overall_rating = ?, status = ?, ai_provider = ?, updated_at = ?
-     WHERE id = ? AND user_id = ?`,
-    JSON.stringify(messages),
-    feedback ? JSON.stringify(feedback) : null,
-    overallRating,
-    status,
-    aiProvider,
-    new Date().toISOString(),
-    params.sessionId,
-    params.userId
-  );
+  const db = await getDbClient(params.accessToken);
+  await db
+    .from("kraven_interview_sessions")
+    .update({
+      messages_json: JSON.stringify(messages),
+      feedback_json: feedback ? JSON.stringify(feedback) : null,
+      overall_rating: overallRating,
+      status,
+      ai_provider: aiProvider,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", params.sessionId)
+    .eq("user_id", params.userId);
 
-  return getInterviewSession(params.userId, params.sessionId)!;
+  return (await getInterviewSession(params.userId, params.sessionId, params.accessToken))!;
 }
 
-export function getInterviewSession(userId: string, sessionId: string) {
-  const row = dbGet<Record<string, unknown>>(
-    `SELECT * FROM interview_sessions WHERE id = ? AND user_id = ?`,
-    sessionId,
-    userId
-  );
+export async function getInterviewSession(
+  userId: string,
+  sessionId: string,
+  accessToken?: string
+) {
+  const db = await getDbClient(accessToken);
+  const { data: row } = await db
+    .from("kraven_interview_sessions")
+    .select("*")
+    .eq("id", sessionId)
+    .eq("user_id", userId)
+    .maybeSingle();
   if (!row) return null;
-  return {
-    id: String(row.id),
-    internshipId: String(row.internship_id),
-    roleTitle: String(row.role_title),
-    company: String(row.company),
-    difficulty: String(row.difficulty),
-    questions: JSON.parse(String(row.questions_json || "[]")) as InterviewQuestion[],
-    messages: JSON.parse(String(row.messages_json || "[]")) as InterviewMessage[],
-    feedback: row.feedback_json ? JSON.parse(String(row.feedback_json)) : null,
-    overallRating:
-      row.overall_rating !== null && row.overall_rating !== undefined
-        ? Number(row.overall_rating)
-        : null,
-    status: String(row.status),
-    aiProvider: String(row.ai_provider),
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
-  };
+  return mapSessionRow(row as Record<string, unknown>);
 }
 
-import type { OpportunityType } from "@/lib/discovery/types";
+export async function listInterviewSessions(
+  userId: string,
+  opportunityType?: OpportunityType,
+  accessToken?: string
+) {
+  const db = await getDbClient(accessToken);
+  const { data: rows } = await db
+    .from("kraven_interview_sessions")
+    .select("*")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(40);
 
-export function listInterviewSessions(userId: string, opportunityType?: OpportunityType) {
-  const rows = opportunityType
-    ? dbAll<{ id: string }>(
-        `SELECT s.id
-         FROM interview_sessions s
-         JOIN internships i ON i.id = s.internship_id
-         WHERE s.user_id = ? AND i.opportunity_type = ?
-         ORDER BY s.updated_at DESC LIMIT 20`,
-        userId,
-        opportunityType
-      )
-    : dbAll<{ id: string }>(
-        `SELECT id FROM interview_sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 20`,
-        userId
-      );
-  return rows
-    .map((r) => getInterviewSession(userId, r.id))
-    .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  let sessions = ((rows || []) as Record<string, unknown>[]).map(mapSessionRow);
+
+  if (opportunityType === "job" || opportunityType === "internship") {
+    const ids = Array.from(new Set(sessions.map((s) => s.internshipId)));
+    if (ids.length === 0) return [];
+    const { data: internshipRows } = await db
+      .from("kraven_internships")
+      .select("id, opportunity_type")
+      .eq("user_id", userId)
+      .in("id", ids);
+    const typeMap = new Map(
+      ((internshipRows || []) as Record<string, unknown>[]).map((r) => [
+        String(r.id),
+        String(r.opportunity_type),
+      ])
+    );
+    sessions = sessions.filter((s) => typeMap.get(s.internshipId) === opportunityType);
+  }
+
+  return sessions.slice(0, 20);
 }

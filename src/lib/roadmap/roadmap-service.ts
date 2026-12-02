@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { z } from "zod";
-import { dbAll, dbRun } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { completeJson } from "@/lib/ai/orchestrator";
 import type { OpportunityType } from "@/lib/discovery/types";
 import { getOrCreateProfile } from "@/lib/profile/profile-service";
@@ -53,28 +53,57 @@ const RoadmapAiSchema = z.object({
     .max(4),
 });
 
-/**
- * Skill Gap Analysis & Learning Roadmap ported from ai-job-search/.claude/skills/upskill/SKILL.md:
- * Aggregates tracked applications + ranked internships >= 45 Moderate Fit,
- * explicitly excluding FAIL-vetoed roles (eligibility/language) and reporting the count.
- */
 export async function generateSkillGapRoadmap(
   userId: string,
-  opportunityType: OpportunityType = "internship"
+  opportunityType: OpportunityType = "internship",
+  accessToken?: string
 ) {
-  const profile = getOrCreateProfile(userId);
+  const profile = await getOrCreateProfile(userId, accessToken);
+  const db = await getDbClient(accessToken);
 
-  const candidateRows = dbAll<Record<string, unknown>>(
-    `SELECT i.id, i.title, i.company, i.required_skills_json,
-            m.overall_score, m.missing_skills_json, m.eligibility_gate, m.language_gate,
-            a.id AS app_id
-     FROM internships i
-     LEFT JOIN match_evaluations m ON m.internship_id = i.id AND m.user_id = i.user_id
-     LEFT JOIN applications a ON a.internship_id = i.id AND a.user_id = i.user_id
-     WHERE i.user_id = ? AND i.opportunity_type = ? AND (a.id IS NOT NULL OR (m.overall_score IS NOT NULL AND m.overall_score >= 45))`,
-    userId,
-    opportunityType
+  const [{ data: internshipRows }, { data: matchRows }, { data: appRows }] = await Promise.all([
+    db
+      .from("kraven_internships")
+      .select("id, title, company, required_skills_json")
+      .eq("user_id", userId)
+      .eq("opportunity_type", opportunityType),
+    db
+      .from("kraven_match_evaluations")
+      .select("internship_id, overall_score, missing_skills_json, eligibility_gate, language_gate")
+      .eq("user_id", userId),
+    db
+      .from("kraven_applications")
+      .select("id, internship_id")
+      .eq("user_id", userId),
+  ]);
+
+  const matchByInternship = new Map(
+    ((matchRows || []) as Record<string, unknown>[]).map((m) => [String(m.internship_id), m])
   );
+  const appByInternship = new Map(
+    ((appRows || []) as Record<string, unknown>[]).map((a) => [String(a.internship_id), String(a.id)])
+  );
+
+  const candidateRows: Record<string, unknown>[] = [];
+  for (const r of (internshipRows || []) as Record<string, unknown>[]) {
+    const id = String(r.id);
+    const m = matchByInternship.get(id);
+    const appId = appByInternship.get(id);
+    const score = m?.overall_score !== null && m?.overall_score !== undefined ? Number(m.overall_score) : null;
+    if (appId || (score !== null && score >= 45)) {
+      candidateRows.push({
+        id,
+        title: r.title,
+        company: r.company,
+        required_skills_json: r.required_skills_json,
+        overall_score: score,
+        missing_skills_json: m?.missing_skills_json ?? null,
+        eligibility_gate: m?.eligibility_gate ?? null,
+        language_gate: m?.language_gate ?? null,
+        app_id: appId ?? null,
+      });
+    }
+  }
 
   let excludedVetoedCount = 0;
   const eligibleRows: typeof candidateRows = [];
@@ -133,6 +162,7 @@ export async function generateSkillGapRoadmap(
     const res = await completeJson(
       {
         userId,
+        accessToken,
         taskType: "skill_gap_roadmap",
         systemPrompt:
           "You create practical, project-based learning roadmaps for students targeting tech & AI internships.",
@@ -198,22 +228,18 @@ Return JSON:
 
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
-  dbRun(
-    `INSERT INTO skill_gap_snapshots (
-      id, user_id, opportunity_type, analyzed_count, excluded_vetoed_count, missing_skills_json,
-      roadmap_json, recommended_projects_json, ai_provider, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  await db.from("kraven_skill_gap_snapshots").insert({
     id,
-    userId,
-    opportunityType,
-    eligibleRows.length,
-    excludedVetoedCount,
-    JSON.stringify(missingSkills),
-    JSON.stringify(roadmap),
-    JSON.stringify(recommendedProjects),
-    aiProvider,
-    createdAt
-  );
+    user_id: userId,
+    opportunity_type: opportunityType,
+    analyzed_count: eligibleRows.length,
+    excluded_vetoed_count: excludedVetoedCount,
+    missing_skills_json: JSON.stringify(missingSkills),
+    roadmap_json: JSON.stringify(roadmap),
+    recommended_projects_json: JSON.stringify(recommendedProjects),
+    ai_provider: aiProvider,
+    created_at: createdAt,
+  });
 
   return {
     id,
@@ -228,22 +254,23 @@ Return JSON:
   };
 }
 
-export function getLatestRoadmap(
+export async function getLatestRoadmap(
   userId: string,
-  opportunityType?: OpportunityType
+  opportunityType?: OpportunityType,
+  accessToken?: string
 ) {
-  const rows = opportunityType
-    ? dbAll<Record<string, unknown>>(
-        `SELECT * FROM skill_gap_snapshots WHERE user_id = ? AND opportunity_type = ? ORDER BY created_at DESC LIMIT 5`,
-        userId,
-        opportunityType
-      )
-    : dbAll<Record<string, unknown>>(
-        `SELECT * FROM skill_gap_snapshots WHERE user_id = ? ORDER BY created_at DESC LIMIT 5`,
-        userId
-      );
-  if (rows.length === 0) return null;
-  const r = rows[0];
+  const db = await getDbClient(accessToken);
+  let query = db
+    .from("kraven_skill_gap_snapshots")
+    .select("*")
+    .eq("user_id", userId);
+  if (opportunityType) {
+    query = query.eq("opportunity_type", opportunityType);
+  }
+  const { data: rows } = await query.order("created_at", { ascending: false }).limit(5);
+  const list = (rows || []) as Record<string, unknown>[];
+  if (list.length === 0) return null;
+  const r = list[0];
   return {
     id: String(r.id),
     opportunityType: r.opportunity_type === "job" ? "job" : "internship",

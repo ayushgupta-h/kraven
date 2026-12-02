@@ -7,7 +7,7 @@ export async function GET(req: Request) {
     const user = await requireUser();
     const { searchParams } = new URL(req.url);
     const internshipId = searchParams.get("internshipId") || undefined;
-    const documents = listGeneratedDocuments(user.id, internshipId);
+    const documents = await listGeneratedDocuments(user.id, internshipId);
     return NextResponse.json({ documents });
   } catch (err) {
     if (err instanceof UnauthorizedError) return NextResponse.json({ error: err.message }, { status: 401 });

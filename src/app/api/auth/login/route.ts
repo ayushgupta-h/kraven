@@ -1,22 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { dbGet } from "@/lib/db";
-import { verifyPassword } from "@/lib/auth/crypto";
-import { createSessionForUser } from "@/lib/auth/session";
+import { mapSupabaseAuthUser } from "@/lib/auth/session";
 import { checkRateLimit } from "@/lib/security/rate-limiter";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const LoginSchema = z.object({
   email: z.string().trim().email().toLowerCase(),
   password: z.string().min(1),
 });
-
-interface UserRow {
-  id: string;
-  email: string;
-  name: string;
-  password_hash: string;
-  created_at: string;
-}
 
 export async function POST(req: Request) {
   try {
@@ -35,24 +26,26 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 400 });
     }
 
-    const user = dbGet<UserRow>(
-      `SELECT id, email, name, password_hash, created_at FROM users WHERE email = ?`,
-      parsed.data.email
-    );
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+    });
 
-    if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
-      return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+    if (error || !data.user) {
+      const msg = error?.message || "Invalid email or password.";
+      const status = /confirm/i.test(msg) ? 403 : 401;
+      return NextResponse.json({ error: msg }, { status });
     }
 
-    await createSessionForUser(user.id);
+    const userId = data.user.id;
+    const now = new Date().toISOString();
+    await supabase
+      .from("kraven_settings")
+      .upsert({ user_id: userId, updated_at: now }, { onConflict: "user_id", ignoreDuplicates: true });
 
     return NextResponse.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        createdAt: user.created_at,
-      },
+      user: mapSupabaseAuthUser(data.user),
     });
   } catch (err) {
     return NextResponse.json(

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser, UnauthorizedError } from "@/lib/auth/session";
-import { dbRun } from "@/lib/db";
+import { requireUserContext, UnauthorizedError } from "@/lib/auth/session";
 import { APPLICATION_STATUSES, updateApplication } from "@/lib/tracker/tracker-service";
 
 const PatchSchema = z.object({
@@ -16,15 +15,16 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireUser();
+    const { user, accessToken } = await requireUserContext();
     const { id } = await context.params;
     const parsed = PatchSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid update payload" }, { status: 400 });
 
-    const application = updateApplication({
+    const application = await updateApplication({
       userId: user.id,
       applicationId: id,
       ...parsed.data,
+      accessToken,
     });
     return NextResponse.json({ application });
   } catch (err) {
@@ -41,9 +41,9 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireUser();
+    const { user, db } = await requireUserContext();
     const { id } = await context.params;
-    dbRun(`DELETE FROM applications WHERE id = ? AND user_id = ?`, id, user.id);
+    await db.from("kraven_applications").delete().eq("id", id).eq("user_id", user.id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     if (err instanceof UnauthorizedError) return NextResponse.json({ error: err.message }, { status: 401 });

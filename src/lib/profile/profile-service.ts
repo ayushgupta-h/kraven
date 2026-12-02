@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dbGet, dbRun } from "@/lib/db";
+import { getDbClient } from "@/lib/db";
 import { completeJson } from "@/lib/ai/orchestrator";
 import type { CandidateProfile } from "./types";
 
@@ -42,21 +42,40 @@ function safeJson<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
-export function getOrCreateProfile(userId: string): CandidateProfile {
-  let row = dbGet<ProfileRow>(`SELECT * FROM candidate_profiles WHERE user_id = ?`, userId);
+export async function getOrCreateProfile(
+  userId: string,
+  accessToken?: string
+): Promise<CandidateProfile> {
+  const db = await getDbClient(accessToken);
+  const { data: existingRow } = await db
+    .from("kraven_profiles")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  let row = existingRow as ProfileRow | null;
   if (!row) {
     const now = new Date().toISOString();
-    dbRun(
-      `INSERT INTO candidate_profiles (user_id, updated_at, target_domains_json, target_regions_json, preferred_work_modes_json, languages_json)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      userId,
-      now,
-      JSON.stringify(["AI/ML Engineering", "Generative AI", "Software Development"]),
-      JSON.stringify(["India", "Remote"]),
-      JSON.stringify(["remote", "hybrid", "onsite"]),
-      JSON.stringify([{ language: "English", level: "Professional" }])
-    );
-    row = dbGet<ProfileRow>(`SELECT * FROM candidate_profiles WHERE user_id = ?`, userId)!;
+    const { data: inserted } = await db
+      .from("kraven_profiles")
+      .upsert(
+        {
+          user_id: userId,
+          updated_at: now,
+          target_domains_json: JSON.stringify([
+            "AI/ML Engineering",
+            "Generative AI",
+            "Software Development",
+          ]),
+          target_regions_json: JSON.stringify(["India", "Remote"]),
+          preferred_work_modes_json: JSON.stringify(["remote", "hybrid", "onsite"]),
+          languages_json: JSON.stringify([{ language: "English", level: "Professional" }]),
+        },
+        { onConflict: "user_id" }
+      )
+      .select("*")
+      .single();
+    row = inserted as ProfileRow;
   }
 
   return {
@@ -90,55 +109,49 @@ export function getOrCreateProfile(userId: string): CandidateProfile {
   };
 }
 
-export function saveProfile(
+export async function saveProfile(
   userId: string,
-  patch: Partial<Omit<CandidateProfile, "userId" | "updatedAt">>
-): CandidateProfile {
-  const existing = getOrCreateProfile(userId);
+  patch: Partial<Omit<CandidateProfile, "userId" | "updatedAt">>,
+  accessToken?: string
+): Promise<CandidateProfile> {
+  const existing = await getOrCreateProfile(userId, accessToken);
   const merged = { ...existing, ...patch };
   const now = new Date().toISOString();
+  const db = await getDbClient(accessToken);
 
-  dbRun(
-    `UPDATE candidate_profiles SET
-      headline = ?, phone = ?, location = ?, academic_year = ?, graduation_date = ?,
-      gpa = ?, degree = ?, institution = ?, major = ?,
-      github_url = ?, linkedin_url = ?, portfolio_url = ?,
-      work_authorization_json = ?, languages_json = ?, education_json = ?,
-      projects_json = ?, experience_json = ?, skills_json = ?,
-      target_domains_json = ?, target_regions_json = ?, preferred_work_modes_json = ?,
-      dealbreakers_json = ?, resume_filename = ?, resume_raw_text = ?,
-      recommended_roles_json = ?, updated_at = ?
-     WHERE user_id = ?`,
-    merged.headline,
-    merged.phone,
-    merged.location,
-    merged.academicYear,
-    merged.graduationDate,
-    merged.gpa,
-    merged.degree,
-    merged.institution,
-    merged.major,
-    merged.githubUrl,
-    merged.linkedinUrl,
-    merged.portfolioUrl,
-    JSON.stringify(merged.workAuthorization),
-    JSON.stringify(merged.languages),
-    JSON.stringify(merged.education),
-    JSON.stringify(merged.projects),
-    JSON.stringify(merged.experience),
-    JSON.stringify(merged.skills),
-    JSON.stringify(merged.targetDomains),
-    JSON.stringify(merged.targetRegions),
-    JSON.stringify(merged.preferredWorkModes),
-    JSON.stringify(merged.dealbreakers),
-    merged.resumeFilename,
-    merged.resumeRawText,
-    JSON.stringify(merged.recommendedRoles),
-    now,
-    userId
-  );
+  await db
+    .from("kraven_profiles")
+    .update({
+      headline: merged.headline,
+      phone: merged.phone,
+      location: merged.location,
+      academic_year: merged.academicYear,
+      graduation_date: merged.graduationDate,
+      gpa: merged.gpa,
+      degree: merged.degree,
+      institution: merged.institution,
+      major: merged.major,
+      github_url: merged.githubUrl,
+      linkedin_url: merged.linkedinUrl,
+      portfolio_url: merged.portfolioUrl,
+      work_authorization_json: JSON.stringify(merged.workAuthorization),
+      languages_json: JSON.stringify(merged.languages),
+      education_json: JSON.stringify(merged.education),
+      projects_json: JSON.stringify(merged.projects),
+      experience_json: JSON.stringify(merged.experience),
+      skills_json: JSON.stringify(merged.skills),
+      target_domains_json: JSON.stringify(merged.targetDomains),
+      target_regions_json: JSON.stringify(merged.targetRegions),
+      preferred_work_modes_json: JSON.stringify(merged.preferredWorkModes),
+      dealbreakers_json: JSON.stringify(merged.dealbreakers),
+      resume_filename: merged.resumeFilename,
+      resume_raw_text: merged.resumeRawText,
+      recommended_roles_json: JSON.stringify(merged.recommendedRoles),
+      updated_at: now,
+    })
+    .eq("user_id", userId);
 
-  return getOrCreateProfile(userId);
+  return await getOrCreateProfile(userId, accessToken);
 }
 
 export const KNOWN_TECH_SKILLS = [
@@ -287,13 +300,15 @@ export async function extractTextFromUploadedFile(
 
 export async function parseResumeWithAi(
   userId: string,
-  rawText: string
+  rawText: string,
+  accessToken?: string
 ): Promise<{ extracted: z.output<typeof ResumeExtractionSchema>; aiProvider: string }> {
   const fallback = deterministicExtractResume(rawText);
   try {
     const res = await completeJson(
       {
         userId,
+        accessToken,
         taskType: "resume_parse",
         systemPrompt: `You extract structured student & candidate resume data strictly from the provided resume text. Never invent degrees, employers, GPA, graduation dates, or URLs not present in the resume. Suggest 3-6 suitable internship role titles based strictly on the skills and projects found.`,
         userPrompt: `Extract JSON with keys: headline, location, phone, academicYear (e.g. "3rd Year Undergraduate", "Final Year B.Tech", "Masters Year 1"), graduationDate, gpa, degree, institution, major, githubUrl, linkedinUrl, portfolioUrl, skills (string[]), languages ([{language, level}]), education ([{degree, institution, major, startYear, endYear, gpa}]), projects ([{name, description, techStack, url}]), experience ([{title, company, duration, highlights}]), targetDomains (choose from: AI/ML Engineering, Generative AI, Data Science, Software Development, Full-Stack Development, Backend Engineering, Research Internships, Open-Source Internships), recommendedRoles (string[]).\n\n<resume_text>\n${rawText.slice(0, 12000)}\n</resume_text>`,

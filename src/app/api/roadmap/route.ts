@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     const typeParam = searchParams.get("type");
     const opportunityType: OpportunityType | undefined =
       typeParam === "job" || typeParam === "internship" ? typeParam : undefined;
-    const snapshot = getLatestRoadmap(user.id, opportunityType);
+    const snapshot = await getLatestRoadmap(user.id, opportunityType);
     return NextResponse.json({ snapshot });
   } catch (err) {
     if (err instanceof UnauthorizedError) return NextResponse.json({ error: err.message }, { status: 401 });

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUser, UnauthorizedError } from "@/lib/auth/session";
-import { dbAll } from "@/lib/db";
+import { requireUserContext, UnauthorizedError } from "@/lib/auth/session";
 import { mapInternshipRow } from "@/lib/discovery/service";
 import { listAllMatchesForUser } from "@/lib/matching/evaluator";
 
@@ -8,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-    const user = await requireUser();
+    const { user, db, accessToken } = await requireUserContext();
     const { searchParams } = new URL(req.url);
 
     const q = (searchParams.get("q") || "").trim().toLowerCase();
@@ -28,21 +27,24 @@ export async function GET(req: Request) {
     const typeParam = searchParams.get("type");
     const hasTypeFilter = typeParam === "internship" || typeParam === "job";
 
-    const rows = hasTypeFilter
-      ? dbAll<Parameters<typeof mapInternshipRow>[0]>(
-          `SELECT * FROM internships WHERE user_id = ? AND opportunity_type = ? ORDER BY discovered_at DESC`,
-          user.id,
-          typeParam
-        )
-      : dbAll<Parameters<typeof mapInternshipRow>[0]>(
-          `SELECT * FROM internships WHERE user_id = ? ORDER BY discovered_at DESC`,
-          user.id
-        );
-    const matches = listAllMatchesForUser(user.id);
-    const trackedRows = dbAll<{ internship_id: string; status: string }>(
-      `SELECT internship_id, status FROM applications WHERE user_id = ?`,
-      user.id
-    );
+    let query = db
+      .from("kraven_internships")
+      .select("*")
+      .eq("user_id", user.id);
+    if (hasTypeFilter) {
+      query = query.eq("opportunity_type", typeParam);
+    }
+    const [{ data: rawRows }, matches, { data: trackedData }] = await Promise.all([
+      query.order("discovered_at", { ascending: false }),
+      listAllMatchesForUser(user.id, accessToken),
+      db
+        .from("kraven_applications")
+        .select("internship_id, status")
+        .eq("user_id", user.id),
+    ]);
+
+    const rows = (rawRows || []) as Parameters<typeof mapInternshipRow>[0][];
+    const trackedRows = (trackedData || []) as { internship_id: string; status: string }[];
     const trackedMap = new Map(trackedRows.map((t) => [t.internship_id, t.status]));
 
     let items = rows.map((r) => {
