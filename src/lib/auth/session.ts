@@ -1,4 +1,4 @@
-import type { User } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { KravenDbClient } from "@/lib/db";
 import { getDbClient } from "@/lib/db";
 import { isInMemoryTestDb } from "@/lib/supabase/env";
@@ -20,14 +20,52 @@ export class UnauthorizedError extends Error {
 
 export function mapSupabaseAuthUser(user: User): AuthUser {
   const email = user.email || "";
-  const rawName =
-    typeof user.user_metadata?.name === "string" ? user.user_metadata.name.trim() : "";
+  const fullName =
+    typeof user.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name.trim()
+      : "";
+  const metaName =
+    typeof user.user_metadata?.name === "string"
+      ? user.user_metadata.name.trim()
+      : "";
+  const rawName = fullName || metaName;
   return {
     id: user.id,
     email,
     name: rawName || (email.includes("@") ? email.split("@")[0] : "Student"),
     createdAt: user.created_at || new Date().toISOString(),
   };
+}
+
+/**
+ * Seed default settings and profile rows on first sign-in without overwriting existing user data.
+ */
+export async function ensureUserWorkspaceDefaults(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<void> {
+  const now = new Date().toISOString();
+  await supabase
+    .from("kraven_settings")
+    .upsert(
+      { user_id: userId, updated_at: now },
+      { onConflict: "user_id", ignoreDuplicates: true }
+    );
+  await supabase.from("kraven_profiles").upsert(
+    {
+      user_id: userId,
+      updated_at: now,
+      target_domains_json: JSON.stringify([
+        "AI/ML Engineering",
+        "Generative AI",
+        "Software Development",
+      ]),
+      target_regions_json: JSON.stringify(["India", "Remote"]),
+      preferred_work_modes_json: JSON.stringify(["remote", "hybrid", "onsite"]),
+      languages_json: JSON.stringify([{ language: "English", level: "Professional" }]),
+    },
+    { onConflict: "user_id", ignoreDuplicates: true }
+  );
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {

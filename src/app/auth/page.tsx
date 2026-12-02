@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowRight, Lock, Mail, Sparkles, User } from "lucide-react";
 import { AmbientBackdrop } from "@/components/chrome/AmbientBackdrop";
+import { createClient } from "@/lib/supabase/client";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -13,8 +14,43 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const errParam = params.get("error_description") || params.get("error");
+    if (errParam) {
+      setError(
+        errParam === "auth_callback_failed"
+          ? "Google authentication could not be completed. Please try again."
+          : errParam
+      );
+    }
+  }, []);
+
+  const handleGoogleAuth = async () => {
+    setError("");
+    setNotice("");
+    setGoogleLoading(true);
+    try {
+      const supabase = createClient();
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (oauthError) {
+        setError(oauthError.message || "Unable to start Google sign-in.");
+        setGoogleLoading(false);
+      }
+    } catch {
+      setError("Network error while starting Google sign-in.");
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +137,41 @@ export default function AuthPage() {
           })}
         </div>
 
+        <button
+          type="button"
+          onClick={handleGoogleAuth}
+          disabled={loading || googleLoading}
+          className="w-full py-2.5 px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] hover:border-white/[0.2] text-sm font-display font-medium text-white flex items-center justify-center gap-2.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed mb-5"
+        >
+          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.08.72-2.46 1.15-4.22 1.15-3.24 0-5.99-2.19-6.97-5.14H1.03v3.14C3.04 21.14 7.21 24 12 24Z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.03 14c-.25-.72-.39-1.49-.39-2.29s.14-1.57.39-2.29V6.28H1.03A11.97 11.97 0 0 0 0 11.71c0 1.93.46 3.76 1.03 5.43L5.03 14Z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.58c1.79 0 3.4.62 4.67 1.83l3.5-3.5C18.07.98 15.3 0 12 0 7.21 0 3.04 2.86 1.03 6.28l4 3.14C6.01 6.77 8.76 4.58 12 4.58Z"
+            />
+          </svg>
+          <span>{googleLoading ? "Connecting to Google..." : "Continue with Google"}</span>
+        </button>
+
+        <div className="relative flex items-center gap-3 mb-5">
+          <div className="h-px flex-1 bg-white/[0.08]" />
+          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            or continue with email
+          </span>
+          <div className="h-px flex-1 bg-white/[0.08]" />
+        </div>
+
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {mode === "register" && (
             <div className="flex flex-col gap-1.5">
@@ -166,7 +237,7 @@ export default function AuthPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="mt-2 btn-primary w-full py-3 text-sm"
           >
             <span>

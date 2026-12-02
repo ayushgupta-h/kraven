@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { mapSupabaseAuthUser } from "@/lib/auth/session";
+import { ensureUserWorkspaceDefaults, mapSupabaseAuthUser } from "@/lib/auth/session";
 import { checkRateLimit } from "@/lib/security/rate-limiter";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -59,28 +59,7 @@ export async function POST(req: Request) {
     }
 
     if (data.session) {
-      const now = new Date().toISOString();
-      await supabase
-        .from("kraven_settings")
-        .upsert(
-          { user_id: data.user.id, updated_at: now },
-          { onConflict: "user_id", ignoreDuplicates: true }
-        );
-      await supabase.from("kraven_profiles").upsert(
-        {
-          user_id: data.user.id,
-          updated_at: now,
-          target_domains_json: JSON.stringify([
-            "AI/ML Engineering",
-            "Generative AI",
-            "Software Development",
-          ]),
-          target_regions_json: JSON.stringify(["India", "Remote"]),
-          preferred_work_modes_json: JSON.stringify(["remote", "hybrid", "onsite"]),
-          languages_json: JSON.stringify([{ language: "English", level: "Professional" }]),
-        },
-        { onConflict: "user_id", ignoreDuplicates: true }
-      );
+      await ensureUserWorkspaceDefaults(supabase, data.user.id);
 
       return NextResponse.json(
         {
