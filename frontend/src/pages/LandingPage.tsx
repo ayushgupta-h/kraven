@@ -1,488 +1,312 @@
 import { Link } from "react-router-dom";
-import { useEffect, useRef, useState } from "react";
-import {
-  motion,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from "framer-motion";
-import {
-  ArrowRight,
-  BookmarkPlus,
-  Bot,
-  Briefcase,
-  CheckCircle2,
-  Compass,
-  FileSpreadsheet,
-  FileText,
-  Globe2,
-  GraduationCap,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-  TrendingUp,
-} from "lucide-react";
-import { AmbientBackdrop } from "@/components/chrome/AmbientBackdrop";
-import { StickyPipelineShowcase } from "@/components/sections/StickyPipelineShowcase";
-import {
-  MagneticButton,
-  ScrollReveal,
-  StaggerCard,
-  StaggerGrid,
-} from "@/components/motion/ScrollPrimitives";
-import { GateBadge, ScoreRing } from "@/components/ui/SharedUi";
+import { motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, Compass, Crosshair, Github, Printer } from "lucide-react";
+import { AnimatedCounter, ScrollReveal } from "@/components/motion/ScrollPrimitives";
+import { ContextLayerGrid } from "@/components/visuals/ContextLayerGrid";
+import { HeroAppShowcase } from "@/components/visuals/HeroAppShowcase";
+import { OrbitalProcessingEngine } from "@/components/visuals/OrbitalProcessingEngine";
+import { PixelDissolveCards } from "@/components/visuals/PixelDissolveCards";
+import { ScaleBentoGrid } from "@/components/visuals/ScaleBentoGrid";
+import { WireframeGlobeShowcase } from "@/components/visuals/WireframeGlobeShowcase";
 
-const MARQUEE_TAGS = [
-  "Greenhouse ATS",
-  "Lever ATS",
-  "Ashby ATS",
-  "Firecrawl v2",
-  "Remotive Remote",
-  "Arbeitnow EU",
-  "Groq Llama/Qwen",
-  "OpenRouter Free Fallback",
-  "Gemini 2.5 Flash",
-  "OpenPyXL Hyperlink Export",
-  "RFC 9309 Robots Guard",
-  "Dual Internships / Jobs Mode",
+const SOURCE_LOGOS = [
+  "Greenhouse",
+  "Lever",
+  "Ashby",
+  "Remotive",
+  "Arbeitnow",
+  "Firecrawl",
+  "Groq",
+  "Gemini",
+  "Supabase",
 ];
 
-const PREVIEW_ROWS = [
+const FOOTER_COLUMNS = [
   {
-    role: "Generative AI Engineering Intern",
-    company: "Anthropic",
-    meta: "San Francisco • Hybrid • $55/hr",
-    score: 91,
-    elig: "PASS",
-    lang: "PASS",
-    tags: ["Generative AI", "PyTorch", "RAG"],
+    heading: "PLATFORM",
+    links: [
+      { label: "Dashboard", to: "/dashboard" },
+      { label: "Discovery Hub", to: "/discover" },
+      { label: "Application Studio", to: "/assistant" },
+      { label: "Mock Interviews", to: "/interview" },
+      { label: "Application Tracker", to: "/tracker" },
+      { label: "Skill Roadmap", to: "/roadmap" },
+    ],
   },
   {
-    role: "Full-Stack AI Intern (2027)",
-    company: "Linear",
-    meta: "Remote • Paid • 12 weeks",
-    score: 84,
-    elig: "PASS",
-    lang: "PASS",
-    tags: ["TypeScript", "React", "FastAPI"],
+    heading: "WORKFLOWS",
+    links: [
+      { label: "AI & ML Interns", to: "/discover" },
+      { label: "Full-Stack Roles", to: "/discover" },
+      { label: "Research Labs", to: "/roadmap" },
+      { label: "Resume Tailoring", to: "/assistant" },
+      { label: "ATS Keyword Check", to: "/assistant" },
+    ],
   },
   {
-    role: "Systems & ML Infrastructure Intern",
-    company: "Databricks",
-    meta: "Bengaluru • Hybrid • Stipend listed",
-    score: 76,
-    elig: "FLAG",
-    lang: "PASS",
-    tags: ["Docker", "Kubernetes", "Python"],
+    heading: "SOURCES",
+    links: [
+      { label: "Greenhouse ATS", to: "/discover" },
+      { label: "Lever ATS", to: "/discover" },
+      { label: "Ashby ATS", to: "/discover" },
+      { label: "Remotive Remote", to: "/discover" },
+      { label: "Arbeitnow EU", to: "/discover" },
+      { label: "Firecrawl Web", to: "/discover" },
+    ],
   },
-];
+  {
+    heading: "AI ENGINE",
+    links: [
+      { label: "Groq Inference", to: "/settings" },
+      { label: "OpenRouter Failover", to: "/settings" },
+      { label: "Gemini 2.5 Flash", to: "/settings" },
+      { label: "4-Pillar Scoring", to: "/dashboard" },
+      { label: "Interview Evaluator", to: "/interview" },
+    ],
+  },
+  {
+    heading: "SECURITY",
+    links: [
+      { label: "Supabase Postgres RLS", to: "/auth" },
+      { label: "Google OAuth PKCE", to: "/auth" },
+      { label: "AES-256-GCM Vault", to: "/settings" },
+      { label: "RFC 9309 Robots Guard", to: "/discover" },
+      { label: "Posting Sanitization", to: "/discover" },
+    ],
+  },
+  {
+    heading: "WORKSPACE",
+    links: [
+      { label: "Profile Studio", to: "/profile" },
+      { label: "Provider Settings", to: "/settings" },
+      { label: "Sign In / Register", to: "/auth" },
+      { label: "Export Excel (.xlsx)", to: "/tracker" },
+      { label: "Export Formula-Safe CSV", to: "/tracker" },
+    ],
+  },
+] as const;
 
 export default function LandingPage() {
   const prefersReduced = useReducedMotion();
-  const [mounted, setMounted] = useState(false);
-  const heroRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const disableHeroScroll = mounted && Boolean(prefersReduced);
-
-  const { scrollYProgress: heroScroll } = useScroll({
-    target: heroRef,
-    offset: ["start start", "end start"],
-  });
-
-  const smoothHeroScroll = useSpring(heroScroll, {
-    stiffness: 110,
-    damping: 26,
-    mass: 0.45,
-  });
-
-  const previewRotateX = useTransform(smoothHeroScroll, [0, 0.6], [8, 0]);
-  const previewScale = useTransform(smoothHeroScroll, [0, 0.6], [0.97, 1]);
-  const previewY = useTransform(smoothHeroScroll, [0, 1], [0, -28]);
 
   return (
-    <div className="relative bg-[#09090B] text-zinc-100 overflow-x-hidden">
-      <section
-        id="hero"
-        ref={heroRef}
-        className="relative w-full pt-32 sm:pt-36 pb-20 sm:pb-28 px-4 sm:px-8 border-b border-white/[0.06] overflow-hidden"
-      >
-        <AmbientBackdrop />
+    <div className="relative min-h-screen bg-black text-zinc-100 overflow-x-clip">
+      {/* Subtle Top Horizon Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[80vw] max-w-[1000px] h-[360px] rounded-full blur-3xl opacity-70"
+        style={{
+          background:
+            "radial-gradient(ellipse at center, rgba(32,85,255,0.14) 0%, rgba(59,130,246,0.04) 48%, transparent 75%)",
+        }}
+      />
 
-        <div className="relative z-10 max-w-6xl mx-auto text-center flex flex-col items-center">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.1] text-xs font-mono text-zinc-300 mb-7 shadow-glass-sm"
-          >
-            <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
-            <span>Internships &amp; Full-Time Jobs Workspace</span>
-            <span className="text-zinc-600">•</span>
-            <span className="text-indigo-300">React + FastAPI + 3-LLM Failover</span>
-          </motion.div>
-
+      {/* 1. HERO SECTION */}
+      <section className="relative pt-32 sm:pt-36 pb-20 px-4 sm:px-8 max-w-7xl mx-auto">
+        <div className="text-center max-w-4xl mx-auto">
           <motion.h1
-            initial={{ opacity: 0, y: 16 }}
+            initial={prefersReduced ? undefined : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-            className="text-4xl sm:text-6xl lg:text-7xl font-display font-bold tracking-tight text-white max-w-4xl leading-[1.06]"
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            className="text-5xl sm:text-6xl lg:text-[74px] font-display font-bold tracking-[-0.04em] leading-[1.02] text-white"
           >
-            The AI career workspace for{" "}
-            <span className="bg-gradient-to-r from-indigo-300 via-violet-300 to-sky-300 bg-clip-text text-transparent">
-              high-signal internships &amp; jobs
-            </span>
+            Feed the{" "}
+            <motion.span
+              aria-hidden="true"
+              animate={prefersReduced ? undefined : { y: [0, -5, 0] }}
+              transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+              className="inline-flex align-middle mx-1 w-12 h-12 sm:w-14 sm:h-14 rounded-xl border border-white/20 bg-gradient-to-b from-zinc-200 to-zinc-500 items-center justify-center shadow-[0_12px_30px_rgba(32,85,255,0.35)]"
+            >
+              <Printer className="w-6 h-6 sm:w-7 sm:h-7 text-zinc-900" />
+            </motion.span>
+            <br />
+            career machine
           </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 14 }}
+            initial={prefersReduced ? undefined : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-6 max-w-2xl text-base sm:text-lg text-zinc-400 font-sans leading-relaxed"
+            transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-5 text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed"
           >
-            Crawl live company career pages and public ATS boards, verify student eligibility before
-            you apply, tailor resumes in one click, practice mock interviews, and export clickable
-            Excel apply sheets.
+            InternOps aggregates live ATS feeds, runs deterministic eligibility &amp; prompt-injection guards, scores 4-pillar candidate fit, and tailors ATS resumes &amp; mock interviews inside one workspace.
           </motion.p>
 
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={prefersReduced ? undefined : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-9 flex flex-col sm:flex-row items-center gap-3.5 w-full sm:w-auto"
+            transition={{ duration: 0.6, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-7 flex flex-wrap items-center justify-center gap-3"
           >
-            <MagneticButton>
-              <Link to="/auth" className="btn-primary px-7 py-3.5 text-sm rounded-xl w-full sm:w-auto">
-                <span>Start Free Workspace</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </MagneticButton>
-            <MagneticButton>
-              <Link
-                to="/discover"
-                className="btn-secondary px-7 py-3.5 text-sm rounded-xl w-full sm:w-auto"
-              >
-                <Compass className="w-4 h-4 text-indigo-400" />
-                <span>Explore Live Discovery</span>
-              </Link>
-            </MagneticButton>
+            <Link to="/auth" className="btn-primary px-5 py-2.5">
+              <span>Launch Workspace</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link to="/discover" className="btn-secondary px-5 py-2.5">
+              Explore Discovery
+            </Link>
           </motion.div>
-
-          <div className="w-full max-w-5xl mt-16 [perspective:1200px]">
-            <motion.div
-              style={
-                disableHeroScroll
-                  ? undefined
-                  : { rotateX: previewRotateX, scale: previewScale, y: previewY }
-              }
-              initial={{ opacity: 0, y: 28 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="rounded-2xl border border-white/[0.1] bg-[#0E0E13]/95 shadow-[0_32px_90px_-20px_rgba(0,0,0,0.9),0_0_50px_-15px_rgba(99,102,241,0.2)] overflow-hidden text-left will-change-transform"
-            >
-              <div className="px-4 py-3 border-b border-white/[0.07] bg-white/[0.02] flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-zinc-700" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-zinc-700" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-zinc-700" />
-                  <span className="ml-2 text-[11px] font-mono text-zinc-500">
-                    internops.workspace / discover
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">
-                    <GraduationCap className="w-3 h-3" /> Internships
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[10px] font-mono text-zinc-400">
-                    <Briefcase className="w-3 h-3" /> Jobs Only
-                  </span>
-                </div>
-              </div>
-
-              <div className="px-5 py-3.5 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3 bg-white/[0.015]">
-                <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Showing 3 of 210 verified roles • Sorted by Fit Score</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-500/15 border border-indigo-400/30 text-[11px] font-mono text-indigo-200">
-                    <BookmarkPlus className="w-3.5 h-3.5" /> Save All (210) to Tracker
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-mono text-emerald-300">
-                    <FileSpreadsheet className="w-3.5 h-3.5" /> Export Excel (.xlsx)
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-4 sm:p-5 grid grid-cols-1 gap-3">
-                {PREVIEW_ROWS.map((row) => (
-                  <div
-                    key={row.role}
-                    className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-indigo-400/35 transition-colors"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <ScoreRing score={row.score} />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className="text-sm sm:text-base font-display font-semibold text-white">
-                            {row.role}
-                          </span>
-                          <GateBadge label="Elig" verdict={row.elig} />
-                          <GateBadge label="Lang" verdict={row.lang} />
-                        </div>
-                        <p className="text-xs font-mono text-zinc-400">
-                          <span className="text-zinc-200 font-medium">{row.company}</span> •{" "}
-                          {row.meta}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {row.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="px-2.5 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] text-[10px] font-mono text-zinc-300"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          </div>
         </div>
-      </section>
 
-      <div className="relative border-b border-white/[0.06] bg-[#0B0B0F] py-5 marquee-wrap overflow-hidden">
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-[#0B0B0F] to-transparent z-10" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#0B0B0F] to-transparent z-10" />
-        <div className="animate-marquee flex items-center gap-4 whitespace-nowrap">
-          {[...MARQUEE_TAGS, ...MARQUEE_TAGS].map((tag, idx) => (
+        {/* Monochrome Trust Logo Strip */}
+        <div className="mt-14 pt-6 border-t border-white/[0.06] flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
+          {SOURCE_LOGOS.map((name) => (
             <span
-              key={`${tag}-${idx}`}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-[11px] font-mono text-zinc-400"
+              key={name}
+              className="text-xs sm:text-sm font-display font-semibold tracking-tight text-zinc-500 hover:text-zinc-200 transition-colors select-none"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400/80" />
-              {tag}
+              {name}
             </span>
           ))}
         </div>
-      </div>
 
-      <section
-        id="capabilities"
-        className="relative py-24 sm:py-32 px-4 sm:px-8 border-b border-white/[0.06]"
-      >
-        <div className="max-w-7xl mx-auto">
-          <ScrollReveal className="max-w-3xl mb-14">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] mb-3.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
-              <span className="font-mono text-[11px] text-zinc-300">Platform Capabilities</span>
-            </div>
-            <h2 className="text-3xl sm:text-5xl font-display font-bold text-white tracking-tight">
-              Built for signal, not job-board spam
-            </h2>
-            <p className="mt-4 text-zinc-400 leading-relaxed">
-              Every discovery run sanitizes untrusted postings, verifies student eligibility, ranks
-              fit transparently, and equips you to apply and interview with confidence.
-            </p>
-          </ScrollReveal>
-
-          <StaggerGrid className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
-            <StaggerCard className="lg:col-span-7 glass-card-emerald p-7 flex flex-col justify-between gap-6">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center text-indigo-300 mb-5">
-                  <Globe2 className="w-5 h-5" />
-                </div>
-                <h3 className="text-xl font-display font-bold text-white mb-2">
-                  Dual-Mode Discovery &amp; 9-Dimension Filters
-                </h3>
-                <p className="text-sm text-zinc-400 leading-relaxed max-w-xl">
-                  Switch the entire workspace between Internships and Full-Time Jobs in one click.
-                  Filter across AI/ML, GenAI, Full-Stack, Backend, Research, region, stipend/salary,
-                  duration, and accepting-only status.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2 pt-4 border-t border-white/[0.06]">
-                {["Generative AI", "Backend", "Remote", "India / USA / EU", "Greenhouse & Ashby"].map(
-                  (chip) => (
-                    <span
-                      key={chip}
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.07] text-[11px] font-mono text-zinc-300"
-                    >
-                      {chip}
-                    </span>
-                  )
-                )}
-              </div>
-            </StaggerCard>
-
-            <StaggerCard className="lg:col-span-5 glass-card-gold p-7 flex flex-col justify-between gap-6">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-300 mb-5">
-                  <Bot className="w-5 h-5" />
-                </div>
-                <h3 className="text-xl font-display font-bold text-white mb-2">
-                  Resilient 3-Provider LLM Failover
-                </h3>
-                <p className="text-sm text-zinc-400 leading-relaxed">
-                  Automatic failover across Groq, OpenRouter, and Gemini with AES-256-GCM key
-                  encryption so resume parsing, matching, and mock interviews never stall.
-                </p>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-mono text-zinc-300 pt-4 border-t border-white/[0.06]">
-                <span className="px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
-                  Groq
-                </span>
-                <span className="text-zinc-600">→</span>
-                <span className="px-2.5 py-1 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
-                  OpenRouter
-                </span>
-                <span className="text-zinc-600">→</span>
-                <span className="px-2.5 py-1 rounded-md bg-sky-500/15 border border-sky-400/30 text-sky-300">
-                  Gemini
-                </span>
-              </div>
-            </StaggerCard>
-
-            <StaggerCard className="lg:col-span-4 glass-card p-6 flex flex-col justify-between gap-4">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300 mb-4">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <h3 className="text-lg font-display font-bold text-white mb-2">
-                  Security &amp; Eligibility Gates
-                </h3>
-                <p className="text-sm text-zinc-400 leading-relaxed">
-                  RFC 9309 robots checks, prompt-injection stripping, canonical deduplication, plus
-                  work-authorization, language, and deadline veto gates.
-                </p>
-              </div>
-              <div className="flex items-center gap-2 pt-3 border-t border-white/[0.06]">
-                <GateBadge label="Elig" verdict="PASS" />
-                <GateBadge label="Lang" verdict="PASS" />
-              </div>
-            </StaggerCard>
-
-            <StaggerCard className="lg:col-span-4 glass-card p-6 flex flex-col justify-between gap-4">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-violet-500/15 border border-violet-400/30 flex items-center justify-center text-violet-300 mb-4">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <h3 className="text-lg font-display font-bold text-white mb-2">
-                  ATS &amp; Application Assistant
-                </h3>
-                <p className="text-sm text-zinc-400 leading-relaxed">
-                  ATS keyword gap reports, cliché/echo-trap detection, tailored 1-page Markdown CVs,
-                  personalized cover letters, and hiring critiques.
-                </p>
-              </div>
-              <div className="text-xs font-mono text-indigo-300 pt-3 border-t border-white/[0.06]">
-                Grounded facts • Zero hallucinated skills
-              </div>
-            </StaggerCard>
-
-            <StaggerCard className="lg:col-span-4 glass-card p-6 flex flex-col justify-between gap-4">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-300 mb-4">
-                  <FileSpreadsheet className="w-5 h-5" />
-                </div>
-                <h3 className="text-lg font-display font-bold text-white mb-2">
-                  Bulk Tracker &amp; Excel Export
-                </h3>
-                <p className="text-sm text-zinc-400 leading-relaxed">
-                  Save all filtered listings to Kanban/Table tracker in one click and export styled
-                  `.xlsx` spreadsheets with clickable direct apply links.
-                </p>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-mono text-emerald-300 pt-3 border-t border-white/[0.06]">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Formula-safe CSV &amp; XLSX
-              </div>
-            </StaggerCard>
-          </StaggerGrid>
-        </div>
+        {/* Interactive Scroll-Tilted App Frame + Career Match Twin */}
+        <HeroAppShowcase />
       </section>
 
-      <StickyPipelineShowcase />
+      {/* 2. CONTEXT LAYER SPLIT & 5x4 ICON GRID */}
+      <ContextLayerGrid />
 
-      <section
-        id="architecture"
-        className="relative py-24 sm:py-28 px-4 sm:px-8 border-b border-white/[0.06]"
-      >
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <ScrollReveal className="lg:col-span-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] mb-3.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
-              <span className="font-mono text-[11px] text-zinc-300">Engineering Stack</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-display font-bold text-white mb-4 tracking-tight">
-              Built like production infrastructure, not a UI mockup
-            </h2>
-            <p className="text-zinc-400 leading-relaxed mb-6">
-              React + TypeScript SPA backed by an async Python FastAPI backend, Supabase Postgres
-              with strict Row Level Security, deterministic fallbacks, and transparent eligibility
-              scoring.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Link to="/auth" className="btn-accent px-6 py-3 text-xs">
-                <Layers className="w-4 h-4" />
-                <span>Launch Workspace</span>
-              </Link>
-              <Link to="/roadmap" className="btn-secondary px-6 py-3 text-xs">
-                <TrendingUp className="w-4 h-4 text-indigo-300" />
-                <span>Skill-Gap Roadmap</span>
-              </Link>
-            </div>
-          </ScrollReveal>
-
-          <ScrollReveal delay={0.12} className="lg:col-span-6">
-            <div className="glass-card p-6 sm:p-7 border border-white/[0.09] font-mono text-xs flex flex-col gap-3">
-              {[
-                ["Frontend", "React 19 • TypeScript • Vite • React Router • Framer Motion"],
-                ["Backend", "Python 3.13 • FastAPI • Pydantic v2 • Async HTTPX Workers"],
-                ["Database & Auth", "Supabase Postgres (RLS) • Google OAuth & Email Auth"],
-                ["Discovery", "Firecrawl v2 + Greenhouse / Lever / Ashby / Remotive / Arbeitnow"],
-                ["AI Chain", "Groq → OpenRouter → Gemini + Deterministic Fallback"],
-                ["Exports & Sec", "OpenPyXL (.xlsx) Hyperlinks • AES-256-GCM • posting_guard"],
-              ].map(([k, v]) => (
-                <div
-                  key={k}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between py-2.5 border-b border-white/[0.06] last:border-b-0 gap-1"
-                >
-                  <span className="text-zinc-400">{k}</span>
-                  <span className="text-zinc-200">{v}</span>
+      {/* 3. EDITORIAL IMPACT SPLIT: ELECTRIC COBALT CARD + INSTRUMENT SERIF STAT */}
+      <section className="py-20 sm:py-24 px-4 sm:px-8 max-w-7xl mx-auto border-t border-white/[0.08]">
+        <ScrollReveal>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* 8-Column Cobalt Editorial Block */}
+            <div className="lg:col-span-8 rounded-xl bg-[#2055FF] p-8 sm:p-11 flex flex-col justify-between shadow-[0_24px_64px_-20px_rgba(32,85,255,0.5)]">
+              <p className="text-xl sm:text-2xl lg:text-[26px] font-display font-medium text-white leading-snug tracking-tight">
+                &ldquo;Stop wasting hours across fragmented portals and expired links. InternOps turns every live ATS board and job listing into verified, scored opportunities with grounded resume edits ready before you apply.&rdquo;
+              </p>
+              <div className="mt-10 flex items-center justify-between gap-4 pt-6 border-t border-white/20">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center">
+                    <Compass className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-display font-semibold text-white">
+                      Kraven Career Intelligence
+                    </div>
+                    <div className="text-xs font-mono text-blue-100/80">
+                      Internships &amp; Full-Time Dual Workspace
+                    </div>
+                  </div>
                 </div>
-              ))}
+                <span className="hidden sm:inline-block font-mono text-xs uppercase tracking-widest text-blue-100">
+                  VERIFIED PIPELINE
+                </span>
+              </div>
             </div>
-          </ScrollReveal>
-        </div>
+
+            {/* 4-Column Dark Dot-Matrix Stat Block */}
+            <div className="lg:col-span-4 rounded-xl border border-white/[0.09] bg-dot-matrix bg-[#0B0C10] p-8 sm:p-10 flex flex-col justify-between">
+              <div className="pt-2">
+                <div className="flex items-baseline gap-2 text-white">
+                  <span className="text-3xl font-mono text-[#3B82F6] font-bold">+</span>
+                  <span className="font-serif text-7xl sm:text-8xl tracking-tight leading-none">
+                    <AnimatedCounter value={6} /> Feeds
+                  </span>
+                </div>
+              </div>
+              <div className="mt-10 pt-5 border-t border-white/[0.08]">
+                <div className="text-sm font-display font-semibold text-white">
+                  Live ATS &amp; open web crawlers
+                </div>
+                <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+                  Greenhouse, Lever, Ashby, Remotive, Arbeitnow, and Firecrawl scored per run by AI.
+                </p>
+              </div>
+            </div>
+          </div>
+        </ScrollReveal>
       </section>
 
-      <footer className="py-16 px-4 sm:px-8 text-center">
-        <div className="max-w-3xl mx-auto">
-          <h3 className="text-2xl sm:text-3xl font-display font-bold text-white tracking-tight mb-3">
-            Ready to accelerate your next application cycle?
-          </h3>
-          <p className="text-sm text-zinc-400 mb-7">
-            Upload your resume, discover verified internships or full-time roles, and export your
-            shortlist in seconds.
+      {/* 4. ORBITAL DATA PROCESSING ENGINE */}
+      <OrbitalProcessingEngine />
+
+      {/* 5. SCROLL-PINNED 3D WIREFRAME GLOBE & STEPPER */}
+      <WireframeGlobeShowcase />
+
+      {/* 6. SCALE & SECURITY BENTO GRID */}
+      <ScaleBentoGrid />
+
+      {/* 7. CAREER TRACKS PIXEL-MOSAIC DISSOLVE CARDS */}
+      <PixelDissolveCards />
+
+      {/* 8. CLOSING MEGA-CTA ("Don't guess") & 6-COLUMN ARCHITECTURAL FOOTER */}
+      <section className="pt-24 pb-20 px-4 sm:px-8 max-w-7xl mx-auto border-t border-white/[0.08] text-center">
+        <ScrollReveal>
+          <h2 className="text-5xl sm:text-7xl font-display font-bold tracking-[-0.04em] text-white">
+            Don&apos;t{" "}
+            <motion.span
+              aria-hidden="true"
+              animate={prefersReduced ? undefined : { rotate: [0, 12, -10, 0] }}
+              transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+              className="inline-flex align-middle mx-1 w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-[#2055FF] to-[#0B0C10] border border-[#60A5FA]/50 items-center justify-center shadow-[0_0_28px_rgba(32,85,255,0.45)]"
+            >
+              <Crosshair className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
+            </motion.span>{" "}
+            guess
+          </h2>
+          <p className="mt-4 text-sm sm:text-base text-zinc-400 max-w-md mx-auto">
+            See every role scored, verify eligibility gates early, and walk into applications with tailored evidence.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link to="/auth" className="btn-primary px-7 py-3 text-xs">
-              Get Started Now
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Link to="/auth" className="btn-primary px-6 py-2.5">
+              Launch Workspace <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-            <Link to="/discover" className="btn-secondary px-7 py-3 text-xs">
-              Browse Discovery Hub
+            <Link to="/discover" className="btn-secondary px-6 py-2.5">
+              Explore Discovery
             </Link>
           </div>
-          <p className="mt-10 text-[11px] font-mono text-zinc-600">
-            InternOps • Dual-Mode Internship &amp; Job Intelligence Platform
-          </p>
+        </ScrollReveal>
+      </section>
+
+      <footer className="border-t border-white/[0.08] bg-black px-4 sm:px-8 pt-16 pb-12">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-8 pb-14">
+            {FOOTER_COLUMNS.map((col) => (
+              <div key={col.heading}>
+                <div className="text-[10px] font-mono tracking-[0.18em] text-zinc-500 uppercase mb-4">
+                  {col.heading}
+                </div>
+                <ul className="space-y-2.5">
+                  {col.links.map((item) => (
+                    <li key={item.label}>
+                      <Link
+                        to={item.to}
+                        className="text-xs font-sans text-zinc-300 hover:text-white transition-colors"
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-8 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] font-mono text-zinc-500">
+            <div className="flex items-center gap-4">
+              <span className="text-white font-semibold tracking-wider">KRAVEN / INTERNOPS</span>
+              <span>© 2026 CAREER INTELLIGENCE WORKSPACE</span>
+            </div>
+            <div className="flex items-center gap-5">
+              <a
+                href="https://github.com/ayushgupta-h/kraven"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-white transition-colors"
+              >
+                <Github className="w-3.5 h-3.5" />
+                GitHub
+              </a>
+              <Link to="/discover" className="hover:text-white transition-colors">
+                DISCOVER
+              </Link>
+              <Link to="/tracker" className="hover:text-white transition-colors">
+                TRACKER
+              </Link>
+            </div>
+          </div>
         </div>
       </footer>
     </div>

@@ -15,17 +15,17 @@ export function SectionHeader({
 }) {
   return (
     <div className="mb-8">
-      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] mb-3.5">
+      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B0C10] border border-white/[0.1] mb-3.5">
         <span
           className={`w-1.5 h-1.5 rounded-full ${
-            accent === "gold" ? "bg-amber-400" : "bg-indigo-400"
+            accent === "gold" ? "bg-amber-400" : "bg-[#3B82F6]"
           }`}
         />
         <span className="font-mono text-[11px] font-medium tracking-wide text-zinc-300">
           {eyebrow}
         </span>
       </div>
-      <h1 className="text-3xl sm:text-4xl font-display font-bold text-white tracking-tight">
+      <h1 className="text-3xl sm:text-4xl font-display font-bold text-white tracking-[-0.03em]">
         {title}
       </h1>
       {subtitle && (
@@ -52,12 +52,12 @@ export function ScoreRing({ score }: { score: number | null | undefined }) {
   const dashOffset = circumference * (1 - clamped / 100);
 
   const strokeColor =
-    clamped >= 75 ? "#34D399" : clamped >= 55 ? "#818CF8" : "#94A3B8";
+    clamped >= 75 ? "#34D399" : clamped >= 55 ? "#3B82F6" : "#71717A";
   const textColor =
     clamped >= 75
       ? "text-emerald-300"
       : clamped >= 55
-      ? "text-indigo-300"
+      ? "text-blue-400"
       : "text-zinc-300";
 
   return (
@@ -146,7 +146,7 @@ export function EmptyState({
 }) {
   return (
     <div className="glass-card p-12 text-center flex flex-col items-center justify-center border border-white/[0.08]">
-      <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center text-indigo-300 mb-4">
+      <div className="w-12 h-12 rounded-xl bg-[#2055FF]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#60A5FA] mb-4">
         {icon}
       </div>
       <h3 className="text-lg font-display font-semibold text-white mb-2">{title}</h3>

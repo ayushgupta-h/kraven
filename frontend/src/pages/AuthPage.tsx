@@ -94,7 +94,7 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#09090B] flex items-center justify-center px-4 pt-28 pb-16 overflow-hidden">
+    <div className="relative min-h-screen bg-black flex items-center justify-center px-4 pt-28 pb-16 overflow-hidden">
       <AmbientBackdrop />
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.985 }}

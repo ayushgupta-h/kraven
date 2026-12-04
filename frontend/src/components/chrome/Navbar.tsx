@@ -34,7 +34,7 @@ export function Navbar() {
   const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 28);
+    const onScroll = () => setScrolled(window.scrollY > 24);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -71,20 +71,20 @@ export function Navbar() {
   };
 
   return (
-    <header className="fixed top-0 left-0 w-full z-50 px-4 sm:px-6 pt-3.5 transition-all duration-300 no-print">
-      <nav
-        className={`max-w-7xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 rounded-2xl border transition-all duration-400 ${
-          scrolled || pathname !== "/"
-            ? "bg-[#0C0C10]/85 backdrop-blur-xl border-white/[0.08] shadow-[0_12px_36px_-12px_rgba(0,0,0,0.8)]"
-            : "bg-[#0C0C10]/45 backdrop-blur-md border-white/[0.06]"
-        }`}
-      >
+    <header
+      className={`fixed top-0 left-0 w-full z-50 transition-all duration-300 no-print border-b ${
+        scrolled || pathname !== "/"
+          ? "bg-black/90 backdrop-blur-xl border-white/[0.09] shadow-[0_12px_36px_-12px_rgba(0,0,0,0.9)]"
+          : "bg-black/60 backdrop-blur-md border-white/[0.05]"
+      }`}
+    >
+      <nav className="max-w-7xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-8 h-16">
         <Link to={user ? "/dashboard" : "/"} className="flex items-center gap-2.5 group shrink-0">
           <div
-            className={`w-8 h-8 rounded-xl flex items-center justify-center border transition-all duration-300 ${
+            className={`w-7 h-7 rounded-md flex items-center justify-center border transition-all duration-300 ${
               isJobsMode
                 ? "bg-amber-500/15 border-amber-400/40 text-amber-300"
-                : "bg-indigo-500/15 border-indigo-400/40 text-indigo-300"
+                : "bg-[#2055FF]/20 border-[#2055FF]/50 text-[#60A5FA]"
             }`}
           >
             <Compass className="w-4 h-4 transition-transform duration-300 group-hover:rotate-45" />
@@ -96,7 +96,7 @@ export function Navbar() {
               </>
             ) : (
               <>
-                Intern<span className="text-indigo-400">Ops</span>
+                Intern<span className="text-[#3B82F6]">Ops</span>
               </>
             )}
           </span>
@@ -105,13 +105,13 @@ export function Navbar() {
         <div
           role="group"
           aria-label="Platform opportunity mode"
-          className="relative flex items-center p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] shrink-0"
+          className="relative flex items-center p-1 rounded-md bg-[#0B0C10] border border-white/[0.09] shrink-0"
         >
           <button
             type="button"
             onClick={() => setMode("internship")}
             aria-pressed={mode === "internship"}
-            className={`relative z-10 px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-display font-medium transition-colors flex items-center gap-1.5 ${
+            className={`relative z-10 px-2.5 sm:px-3 py-1 rounded text-[11px] font-display font-medium transition-colors flex items-center gap-1.5 ${
               mode === "internship" ? "text-white" : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
@@ -119,17 +119,17 @@ export function Navbar() {
               <motion.span
                 layoutId="platform-mode-pill"
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                className="absolute inset-0 rounded-lg bg-indigo-500/25 border border-indigo-400/40 -z-10"
+                className="absolute inset-0 rounded bg-[#2055FF]/25 border border-[#3B82F6]/45 -z-10"
               />
             )}
-            <GraduationCap className="w-3.5 h-3.5 text-indigo-300" />
+            <GraduationCap className="w-3.5 h-3.5 text-[#60A5FA]" />
             <span>Internships</span>
           </button>
           <button
             type="button"
             onClick={() => setMode("job")}
             aria-pressed={mode === "job"}
-            className={`relative z-10 px-2.5 sm:px-3 py-1 rounded-lg text-[11px] font-display font-medium transition-colors flex items-center gap-1.5 ${
+            className={`relative z-10 px-2.5 sm:px-3 py-1 rounded text-[11px] font-display font-medium transition-colors flex items-center gap-1.5 ${
               mode === "job" ? "text-amber-200" : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
@@ -137,7 +137,7 @@ export function Navbar() {
               <motion.span
                 layoutId="platform-mode-pill"
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                className="absolute inset-0 rounded-lg bg-amber-500/20 border border-amber-400/40 -z-10"
+                className="absolute inset-0 rounded bg-amber-500/20 border border-amber-400/40 -z-10"
               />
             )}
             <Briefcase className="w-3.5 h-3.5 text-amber-300" />
@@ -153,7 +153,7 @@ export function Navbar() {
                 <Link
                   key={link.href}
                   to={link.href}
-                  className={`relative px-3 py-1.5 rounded-lg text-xs font-display font-medium transition-colors ${
+                  className={`relative px-3 py-1.5 rounded-md text-xs font-display font-medium transition-colors ${
                     active ? "text-white" : "text-zinc-400 hover:text-zinc-100"
                   }`}
                 >
@@ -161,7 +161,7 @@ export function Navbar() {
                     <motion.span
                       layoutId="navbar-active-pill"
                       transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-lg bg-white/[0.08] border border-white/[0.08] -z-10"
+                      className="absolute inset-0 rounded-md bg-white/[0.08] border border-white/[0.1] -z-10"
                     />
                   )}
                   {link.name}
@@ -170,11 +170,12 @@ export function Navbar() {
             })}
           </div>
         ) : (
-          <div className="hidden md:flex items-center gap-6">
+          <div className="hidden md:flex items-center gap-7">
             {[
-              { name: "Features", href: "/#capabilities" },
-              { name: "Workflow", href: "/#pipeline" },
-              { name: "Architecture", href: "/#architecture" },
+              { name: "Context Layer", href: "/#context-layer" },
+              { name: "Engine", href: "/#pipeline" },
+              { name: "Workflow", href: "/#self-improving" },
+              { name: "Tracks", href: "/#tracks" },
             ].map((item) => (
               <a
                 key={item.name}
@@ -187,15 +188,15 @@ export function Navbar() {
           </div>
         )}
 
-        <div className="hidden md:flex items-center gap-2 shrink-0">
+        <div className="hidden md:flex items-center gap-2.5 shrink-0">
           {user ? (
             <>
               <Link
                 to="/settings"
                 aria-label="Settings"
-                className={`p-2 rounded-xl border transition-colors ${
+                className={`p-2 rounded-md border transition-colors ${
                   pathname === "/settings"
-                    ? "border-indigo-400/50 text-indigo-300 bg-indigo-500/15"
+                    ? "border-[#3B82F6]/60 text-[#60A5FA] bg-[#2055FF]/15"
                     : "border-white/10 text-zinc-400 hover:text-white hover:bg-white/[0.06]"
                 }`}
               >
@@ -207,16 +208,21 @@ export function Navbar() {
               </button>
             </>
           ) : (
-            <Link to="/auth" className="btn-primary py-2 px-4 text-xs">
-              <span>Open Workspace</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <>
+              <Link to="/discover" className="btn-secondary py-2 px-3.5 text-xs">
+                Explore Discovery
+              </Link>
+              <Link to="/auth" className="btn-primary py-2 px-4 text-xs">
+                <span>Launch Workspace</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </>
           )}
         </div>
 
         <button
           onClick={() => setMenuOpen((v) => !v)}
-          className="lg:hidden p-2 rounded-xl border border-white/10 text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors"
+          className="lg:hidden p-2 rounded-md border border-white/10 text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors"
           aria-label="Toggle Navigation Menu"
         >
           {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -230,16 +236,17 @@ export function Navbar() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.98 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-2.5 mx-auto max-w-7xl bg-[#121216]/95 border border-white/10 shadow-glass-md rounded-2xl p-4 lg:hidden backdrop-blur-xl"
+            className="mx-4 mt-2 mb-3 bg-[#0B0C10]/95 border border-white/10 shadow-glass-md rounded-xl p-4 lg:hidden backdrop-blur-xl"
           >
             <div className="flex flex-col gap-1">
               {(user
                 ? [...APP_LINKS, { name: "Settings", href: "/settings" }]
                 : [
-                    { name: "Features", href: "/#capabilities" },
-                    { name: "Workflow", href: "/#pipeline" },
-                    { name: "Architecture", href: "/#architecture" },
-                    { name: "Sign In / Register", href: "/auth" },
+                    { name: "Context Layer", href: "/#context-layer" },
+                    { name: "Engine", href: "/#pipeline" },
+                    { name: "Workflow", href: "/#self-improving" },
+                    { name: "Tracks", href: "/#tracks" },
+                    { name: "Launch Workspace", href: "/auth" },
                   ]
               ).map((item) => {
                 const active = pathname === item.href;
@@ -248,9 +255,9 @@ export function Navbar() {
                     key={item.href}
                     to={item.href}
                     onClick={() => setMenuOpen(false)}
-                    className={`px-3.5 py-2.5 rounded-xl text-xs font-display font-medium transition-colors ${
+                    className={`px-3.5 py-2.5 rounded-md text-xs font-display font-medium transition-colors ${
                       active
-                        ? "bg-indigo-500/15 text-white border border-indigo-400/30"
+                        ? "bg-[#2055FF]/20 text-white border border-[#3B82F6]/40"
                         : "text-zinc-300 hover:bg-white/[0.05] hover:text-white"
                     }`}
                   >

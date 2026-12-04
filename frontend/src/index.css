@@ -5,8 +5,9 @@
 html {
   color-scheme: dark;
   scroll-behavior: auto !important;
-  scrollbar-color: rgba(161, 161, 170, 0.28) #09090b;
+  scrollbar-color: rgba(161, 161, 170, 0.28) #000000;
   scrollbar-width: thin;
+  background-color: #000000;
 }
 
 html.lenis,
@@ -33,13 +34,13 @@ section[id] {
 body {
   margin: 0;
   overflow-x: hidden;
-  background-color: #09090b;
+  background-color: #000000;
   color: #f4f4f5;
 }
 
 select option,
 select optgroup {
-  background-color: #121216;
+  background-color: #0b0c10;
   color: #f4f4f5;
 }
 
@@ -49,17 +50,17 @@ select optgroup {
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: #000000;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(161, 161, 170, 0.25);
+  background: rgba(161, 161, 170, 0.28);
   border-radius: 9999px;
   transition: background 0.3s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(129, 140, 248, 0.55);
+  background: rgba(32, 85, 255, 0.65);
 }
 
 @keyframes marquee-scroll {
@@ -80,6 +81,28 @@ select optgroup {
   }
 }
 
+@keyframes orbit-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
 .animate-marquee {
   display: flex;
   width: max-content;
@@ -91,55 +114,60 @@ select optgroup {
   animation-play-state: paused;
 }
 
+.bg-dot-matrix {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
 @layer components {
   .glass-card {
-    @apply rounded-2xl border backdrop-blur-xl;
-    border-color: rgba(255, 255, 255, 0.08);
-    background-color: rgba(18, 18, 22, 0.78);
+    @apply rounded-xl border;
+    border-color: rgba(255, 255, 255, 0.09);
+    background-color: #0b0c10;
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
-      0 12px 36px -12px rgba(0, 0, 0, 0.75);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.04),
+      0 14px 40px -14px rgba(0, 0, 0, 0.85);
     transition-property: transform, opacity, border-color, box-shadow, background-color;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    transition-duration: 380ms;
+    transition-duration: 360ms;
   }
 
   .glass-card-emerald {
-    @apply rounded-2xl border backdrop-blur-xl;
+    @apply rounded-xl border;
     border-color: rgba(255, 255, 255, 0.09);
-    background: linear-gradient(180deg, rgba(24, 24, 31, 0.85) 0%, rgba(14, 14, 18, 0.9) 100%);
+    background: linear-gradient(180deg, #101218 0%, #090a0e 100%);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
-      0 12px 36px -12px rgba(0, 0, 0, 0.75);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+      0 14px 40px -14px rgba(0, 0, 0, 0.88);
     transition-property: transform, opacity, border-color, box-shadow, background-color;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    transition-duration: 380ms;
+    transition-duration: 360ms;
   }
 
   .glass-card-emerald:hover {
-    border-color: rgba(129, 140, 248, 0.38);
+    border-color: rgba(32, 85, 255, 0.45);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
-      0 18px 42px -12px rgba(99, 102, 241, 0.22);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+      0 18px 44px -14px rgba(32, 85, 255, 0.22);
   }
 
   .glass-card-gold {
-    @apply rounded-2xl border backdrop-blur-xl;
+    @apply rounded-xl border;
     border-color: rgba(255, 255, 255, 0.09);
-    background: linear-gradient(180deg, rgba(24, 24, 31, 0.85) 0%, rgba(14, 14, 18, 0.9) 100%);
+    background: linear-gradient(180deg, #111217 0%, #090a0e 100%);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
-      0 12px 36px -12px rgba(0, 0, 0, 0.75);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+      0 14px 40px -14px rgba(0, 0, 0, 0.88);
     transition-property: transform, opacity, border-color, box-shadow, background-color;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-    transition-duration: 380ms;
+    transition-duration: 360ms;
   }
 
   .glass-card-gold:hover {
-    border-color: rgba(251, 191, 36, 0.34);
+    border-color: rgba(251, 191, 36, 0.36);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
-      0 18px 42px -12px rgba(245, 158, 11, 0.18);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+      0 18px 44px -14px rgba(245, 158, 11, 0.18);
   }
 
   .spotlight-card {
@@ -156,8 +184,8 @@ select optgroup {
     transition: opacity 320ms ease;
     background: radial-gradient(
       360px circle at var(--mx, 50%) var(--my, 50%),
-      rgba(99, 102, 241, 0.14),
-      rgba(56, 189, 248, 0.05) 45%,
+      rgba(32, 85, 255, 0.16),
+      rgba(59, 130, 246, 0.05) 45%,
       transparent 75%
     );
   }
@@ -167,33 +195,33 @@ select optgroup {
   }
 
   .glass-input {
-    @apply rounded-xl border border-white/10 bg-[#121216]/90 px-4 py-2.5 text-zinc-100 placeholder:text-zinc-500 outline-none;
+    @apply rounded-lg border border-white/15 bg-[#0B0C10] px-4 py-2.5 text-zinc-100 placeholder:text-zinc-500 outline-none;
     transition-property: border-color, background-color, box-shadow;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     transition-duration: 240ms;
   }
 
   .glass-input:focus {
-    border-color: rgba(129, 140, 248, 0.65);
-    background-color: rgba(24, 24, 30, 0.95);
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+    border-color: rgba(32, 85, 255, 0.72);
+    background-color: #101218;
+    box-shadow: 0 0 0 3px rgba(32, 85, 255, 0.2);
   }
 
   select.glass-input:focus {
-    background-color: #16161c;
+    background-color: #101218;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs font-display font-semibold text-zinc-950 shadow-sm transition-all duration-200 hover:bg-zinc-200 active:scale-[0.98] disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-[#2055FF] px-5 py-2.5 text-xs font-display font-semibold text-white transition-all duration-200 hover:bg-[#1A47E5] active:scale-[0.98] disabled:opacity-50;
+    box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.18) inset, 0 8px 24px -6px rgba(32, 85, 255, 0.55);
   }
 
   .btn-accent {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-500 px-5 py-2.5 text-xs font-display font-semibold text-white transition-all duration-200 hover:bg-indigo-400 active:scale-[0.98] disabled:opacity-50;
-    box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.2) inset, 0 8px 24px -6px rgba(99, 102, 241, 0.45);
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-white px-5 py-2.5 text-xs font-display font-semibold text-black shadow-sm transition-all duration-200 hover:bg-zinc-200 active:scale-[0.98] disabled:opacity-50;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-xs font-display font-medium text-zinc-200 transition-all duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-white active:scale-[0.98] disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-white/20 bg-black/75 px-4 py-2.5 text-xs font-display font-medium text-white transition-all duration-200 hover:border-white/40 hover:bg-white/[0.06] active:scale-[0.98] disabled:opacity-50;
   }
 
   .shimmer {
@@ -215,12 +243,12 @@ select optgroup {
   }
 
   .text-glow-green {
-    text-shadow: 0 0 28px rgba(99, 102, 241, 0.35);
+    text-shadow: 0 0 28px rgba(32, 85, 255, 0.45);
   }
 }
 
 :focus-visible {
-  outline: 2px solid rgba(129, 140, 248, 0.85);
+  outline: 2px solid rgba(59, 130, 246, 0.85);
   outline-offset: 2px;
 }
 

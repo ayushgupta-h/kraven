@@ -91,7 +91,7 @@ export default function AuthCallbackPage() {
   }, [navigate]);
 
   return (
-    <div className="relative min-h-screen bg-[#09090B] flex items-center justify-center px-4">
+    <div className="relative min-h-screen bg-black flex items-center justify-center px-4">
       <AmbientBackdrop />
       <div className="relative z-10 glass-card p-8 border border-white/[0.1] text-center max-w-sm w-full">
         <div className="w-8 h-8 mx-auto mb-4 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />

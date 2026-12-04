@@ -125,7 +125,7 @@ export default function InternshipDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#09090B] pt-28 px-4 sm:px-8 max-w-6xl mx-auto">
+      <div className="min-h-screen bg-black pt-28 px-4 sm:px-8 max-w-6xl mx-auto">
         <LoadingSkeleton rows={4} />
       </div>
     );
@@ -133,7 +133,7 @@ export default function InternshipDetailPage() {
 
   if (!internship) {
     return (
-      <div className="min-h-screen bg-[#09090B] pt-28 px-4 text-center text-zinc-400">
+      <div className="min-h-screen bg-black pt-28 px-4 text-center text-zinc-400">
         Listing not found.{" "}
         <Link to="/discover" className="text-indigo-300 underline">
           Return to Discover
@@ -145,7 +145,7 @@ export default function InternshipDetailPage() {
   const isJob = internship.opportunityType === "job";
 
   return (
-    <div className="relative min-h-screen bg-[#09090B] pt-28 pb-20 overflow-hidden">
+    <div className="relative min-h-screen bg-black pt-28 pb-20 overflow-hidden">
       <AmbientBackdrop />
       <div className="max-w-6xl mx-auto px-4 sm:px-8 relative z-10">
         <Link

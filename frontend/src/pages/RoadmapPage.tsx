@@ -77,7 +77,7 @@ export default function RoadmapPage() {
   );
 
   return (
-    <div className="relative min-h-screen bg-[#09090B] pt-28 pb-20 overflow-hidden">
+    <div className="relative min-h-screen bg-black pt-28 pb-20 overflow-hidden">
       <AmbientBackdrop />
       <div className="max-w-7xl mx-auto px-4 sm:px-8 relative z-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">

@@ -93,14 +93,14 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#09090B] pt-28 px-4 sm:px-8 max-w-5xl mx-auto">
+      <div className="min-h-screen bg-black pt-28 px-4 sm:px-8 max-w-5xl mx-auto">
         <LoadingSkeleton rows={3} />
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen bg-[#09090B] pt-28 pb-20 overflow-hidden">
+    <div className="relative min-h-screen bg-black pt-28 pb-20 overflow-hidden">
       <AmbientBackdrop />
       <div className="max-w-5xl mx-auto px-4 sm:px-8 relative z-10">
         <SectionHeader
