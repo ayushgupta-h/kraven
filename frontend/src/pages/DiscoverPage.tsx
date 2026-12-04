@@ -359,7 +359,7 @@ export default function DiscoverPage() {
     try {
       const ok = await downloadApiFile(
         "/api/internships/export-xlsx",
-        "internops-opportunities.xlsx",
+        "kraven-opportunities.xlsx",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -379,7 +379,7 @@ export default function DiscoverPage() {
   const handleExportTrackedExcel = async () => {
     const ok = await downloadApiFile(
       `/api/applications/export-xlsx?type=${mode}`,
-      mode === "job" ? "internops-jobs.xlsx" : "internops-applications.xlsx"
+      mode === "job" ? "kraven-jobs.xlsx" : "kraven-applications.xlsx"
     );
     if (!ok) {
       setFilterError("Failed to export tracked applications Excel.");

@@ -98,7 +98,7 @@ export function ContextLayerGrid() {
           </h2>
 
           <p className="mt-5 text-sm sm:text-base text-zinc-400 leading-relaxed max-w-lg">
-            From Greenhouse and Ashby feeds to your uploaded PDF/DOCX resume, InternOps runs pre-apply analysis on every opportunity and turns it into a searchable career system of record.
+            From Greenhouse and Ashby feeds to your uploaded PDF/DOCX resume, Kraven runs pre-apply analysis on every opportunity and turns it into a searchable career system of record.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-3">

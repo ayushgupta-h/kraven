@@ -56,7 +56,7 @@ export function HeroAppShowcase() {
               K
             </div>
             <span className="text-xs font-display font-semibold text-white">
-              InternOps Opportunity Intelligence
+              Kraven Opportunity Intelligence
             </span>
           </div>
 

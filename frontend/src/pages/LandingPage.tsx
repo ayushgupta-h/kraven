@@ -129,7 +129,7 @@ export default function LandingPage() {
             transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
             className="mt-5 text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed"
           >
-            InternOps aggregates live ATS feeds, runs deterministic eligibility &amp; prompt-injection guards, scores 4-pillar candidate fit, and tailors ATS resumes &amp; mock interviews inside one workspace.
+            Kraven aggregates live ATS feeds, runs deterministic eligibility &amp; prompt-injection guards, scores 4-pillar candidate fit, and tailors ATS resumes &amp; mock interviews inside one workspace.
           </motion.p>
 
           <motion.div
@@ -174,7 +174,7 @@ export default function LandingPage() {
             {/* 8-Column Cobalt Editorial Block */}
             <div className="lg:col-span-8 rounded-xl bg-[#2055FF] p-8 sm:p-11 flex flex-col justify-between shadow-[0_24px_64px_-20px_rgba(32,85,255,0.5)]">
               <p className="text-xl sm:text-2xl lg:text-[26px] font-display font-medium text-white leading-snug tracking-tight">
-                &ldquo;Stop wasting hours across fragmented portals and expired links. InternOps turns every live ATS board and job listing into verified, scored opportunities with grounded resume edits ready before you apply.&rdquo;
+                &ldquo;Stop wasting hours across fragmented portals and expired links. Kraven turns every live ATS board and job listing into verified, scored opportunities with grounded resume edits ready before you apply.&rdquo;
               </p>
               <div className="mt-10 flex items-center justify-between gap-4 pt-6 border-t border-white/20">
                 <div className="flex items-center gap-3">
@@ -286,7 +286,7 @@ export default function LandingPage() {
 
           <div className="pt-8 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] font-mono text-zinc-500">
             <div className="flex items-center gap-4">
-              <span className="text-white font-semibold tracking-wider">KRAVEN / INTERNOPS</span>
+              <span className="text-white font-semibold tracking-wider">KRAVEN</span>
               <span>© 2026 CAREER INTELLIGENCE WORKSPACE</span>
             </div>
             <div className="flex items-center gap-5">

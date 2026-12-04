@@ -90,15 +90,7 @@ export function Navbar() {
             <Compass className="w-4 h-4 transition-transform duration-300 group-hover:rotate-45" />
           </div>
           <span className="font-display font-bold text-sm tracking-tight text-white">
-            {isJobsMode ? (
-              <>
-                Job<span className="text-amber-400">Ops</span>
-              </>
-            ) : (
-              <>
-                Intern<span className="text-[#3B82F6]">Ops</span>
-              </>
-            )}
+            Kraven
           </span>
         </Link>
 

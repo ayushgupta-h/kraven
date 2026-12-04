@@ -231,7 +231,7 @@ export function WireframeGlobeShowcase() {
           improving
         </h2>
         <p className="mt-4 text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-          Compress the distance between live job discovery and confident applications. InternOps scores role fit, tailors your resume, and preps your technical interviews in one continuous loop.
+          Compress the distance between live job discovery and confident applications. Kraven scores role fit, tailors your resume, and preps your technical interviews in one continuous loop.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <Link to="/auth" className="btn-primary px-5 py-2.5">
