@@ -246,3 +246,17 @@ def test_stipend_malformed_currency_punctuation():
     assert res_valid["stipendMax"] == 55.0
     assert res_valid["stipendCurrency"] == "USD"
 
+
+def test_data_science_and_analyst_domain_classification():
+    for title in (
+        "Data Scientist",
+        "Data Analyst",
+        "Director, Data Science",
+        "Analytics Engineer",
+        "Applied Data Researcher",
+    ):
+        domains = classify_domains(title, f"Join our team as a {title}.")
+        assert "Data Science" in domains, f"Expected Data Science for {title}, got {domains}"
+
+    assert classify_domains("Accounting Analyst", "Financial ledger reconciliation and AP/AR.") == ["Other Tech"]
+

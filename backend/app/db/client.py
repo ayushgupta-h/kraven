@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import copy
 from datetime import datetime, timezone
 from typing import Any
@@ -8,6 +9,20 @@ from urllib.parse import urlencode
 import httpx
 
 from app.config import get_supabase_config, is_in_memory_test_db
+
+_LOOP_HTTP_CLIENTS: dict[int, httpx.AsyncClient] = {}
+
+
+def _get_shared_http_client() -> httpx.AsyncClient:
+    loop_key = id(asyncio.get_running_loop())
+    client = _LOOP_HTTP_CLIENTS.get(loop_key)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            timeout=httpx.Timeout(25.0, connect=10.0),
+            limits=httpx.Limits(max_connections=30, max_keepalive_connections=15),
+        )
+        _LOOP_HTTP_CLIENTS[loop_key] = client
+    return client
 
 _TABLES = (
     "kraven_settings",
@@ -470,13 +485,23 @@ class SupabasePostgrestQuery:
         }[self._op]
 
         full_url = f"{endpoint}?{urlencode(params)}" if params else endpoint
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            res = await client.request(
-                method,
-                full_url,
-                headers=headers,
-                json=self._payload if self._op in ("insert", "upsert", "update") else None,
-            )
+        req_json = self._payload if self._op in ("insert", "upsert", "update") else None
+        res: httpx.Response | None = None
+        for attempt in range(2):
+            client = _get_shared_http_client()
+            try:
+                res = await client.request(
+                    method,
+                    full_url,
+                    headers=headers,
+                    json=req_json,
+                )
+                break
+            except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RemoteProtocolError):
+                if attempt == 1:
+                    raise
+                await asyncio.sleep(0.4)
+        assert res is not None
 
         if res.status_code >= 400:
             raise RuntimeError(f"Database error ({res.status_code}): {res.text[:300]}")

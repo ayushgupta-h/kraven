@@ -96,7 +96,10 @@ def classify_domains(title: str, description: str) -> list[str]:
         hay,
     ) or re.search(r"\b(ai|ml)\b", title_lower):
         tags.append("AI/ML Engineering")
-    if re.search(r"\b(data scien|data analy|pandas|scikit|tableau|power bi|statistic|etl|data engineer)\b", hay):
+    if re.search(
+        r"\b(data\s+scien\w*|data\s+analy\w*|analytics\s+engineer|business\s+intelligence|bi\s+analyst|applied\s+data|data\s+research\w*|quantitative\s+(?:analyst|researcher)|pandas|scikit[- ]?learn|tableau|power\s*bi|looker|statistic\w*|etl|data\s+engineer\w*|dbt)\b",
+        hay,
+    ):
         tags.append("Data Science")
     if re.search(r"\b(full[- ]?stack|next\.js|mern|react.*node|frontend.*backend)\b", hay):
         tags.append("Full-Stack Development")

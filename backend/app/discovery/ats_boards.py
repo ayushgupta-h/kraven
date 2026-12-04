@@ -11,7 +11,7 @@ from app.discovery.classifier import matches_opportunity_type
 from app.security.rate_limiter import wait_for_host_slot
 
 _TECH_JOB_TITLE_RX = re.compile(
-    r"\b(software|engineer|developer|ai|ml|data|research|scientist|security|backend|back[- ]?end|frontend|front[- ]?end|full[- ]?stack|cloud|devops|infra|platform|mlops|llm|systems|mobile|ios|android|architect|sre)\b",
+    r"\b(software|engineer|developer|ai|ml|data|analyst|analytics|bi|research|scientist|security|backend|back[- ]?end|frontend|front[- ]?end|full[- ]?stack|cloud|devops|infra|platform|mlops|llm|systems|mobile|ios|android|architect|sre)\b",
     re.IGNORECASE,
 )
 

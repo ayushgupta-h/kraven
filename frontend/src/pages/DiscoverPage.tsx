@@ -518,12 +518,12 @@ export default function DiscoverPage() {
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="submit"
-                  disabled={activeJob?.status === "running"}
+                  disabled={activeJob?.status === "running" || activeJob?.status === "queued"}
                   className="btn-primary px-5 py-2.5"
                 >
                   <Globe2 className="w-4 h-4" />
                   <span>
-                    {activeJob?.status === "running"
+                    {activeJob?.status === "running" || activeJob?.status === "queued"
                       ? "Crawling..."
                       : "Launch Live Discovery"}
                   </span>

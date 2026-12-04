@@ -9,9 +9,11 @@ from typing import Any
 from app.db.client import get_db_client
 from app.discovery.service import execute_discovery_pipeline, map_internship_row, run_expiry_sweep
 from app.matching.evaluator import evaluate_and_save_match, list_all_matches_for_user
+from app.profile.profile_service import get_or_create_profile
 from app.security.logger import log_event
 
 _active_queue: set[str] = set()
+_active_user_jobs: dict[tuple[str, str], str] = {}
 _background_tasks: set[asyncio.Task[None]] = set()
 
 
@@ -110,9 +112,10 @@ async def _run_job(
                     ) or []
                     rows.extend(part)
                 row_by_id = {str(r["id"]): r for r in rows}
-                target_rows = [row_by_id[item_id] for item_id in new_ids if item_id in row_by_id]
+                target_rows = [row_by_id[item_id] for item_id in new_ids if item_id in row_by_id][:40]
+                profile = await get_or_create_profile(user_id, access_token)
                 total_to_score = len(target_rows)
-                sem = asyncio.Semaphore(6)
+                sem = asyncio.Semaphore(3)
                 scored_count = 0
 
                 async def _score_one(idx: int, row: dict[str, Any]) -> None:
@@ -122,14 +125,32 @@ async def _run_job(
                         try:
                             if idx < 5:
                                 await asyncio.wait_for(
-                                    evaluate_and_save_match(user_id, mapped, use_ai=True, access_token=access_token),
+                                    evaluate_and_save_match(
+                                        user_id,
+                                        mapped,
+                                        use_ai=True,
+                                        access_token=access_token,
+                                        profile=profile,
+                                    ),
                                     timeout=10.0,
                                 )
                             else:
-                                await evaluate_and_save_match(user_id, mapped, use_ai=False, access_token=access_token)
+                                await evaluate_and_save_match(
+                                    user_id,
+                                    mapped,
+                                    use_ai=False,
+                                    access_token=access_token,
+                                    profile=profile,
+                                )
                         except Exception:
                             try:
-                                await evaluate_and_save_match(user_id, mapped, use_ai=False, access_token=access_token)
+                                await evaluate_and_save_match(
+                                    user_id,
+                                    mapped,
+                                    use_ai=False,
+                                    access_token=access_token,
+                                    profile=profile,
+                                )
                             except Exception:
                                 pass
                     scored_count += 1
@@ -250,6 +271,8 @@ async def _run_job(
         log_event("error", "background_job_failed", {"jobId": job_id, "type": job_type, "error": msg})
     finally:
         _active_queue.discard(job_id)
+        if _active_user_jobs.get((user_id, job_type)) == job_id:
+            _active_user_jobs.pop((user_id, job_type), None)
 
 
 async def enqueue_background_job(
@@ -258,7 +281,14 @@ async def enqueue_background_job(
     payload: Any,
     access_token: str | None = None,
 ) -> dict[str, Any]:
+    existing_id = _active_user_jobs.get((user_id, job_type))
+    if existing_id and existing_id in _active_queue:
+        existing_job = await get_background_job(user_id, existing_id, access_token)
+        if existing_job and existing_job.get("status") in ("queued", "running"):
+            return existing_job
+
     job_id = str(uuid.uuid4())
+    _active_user_jobs[(user_id, job_type)] = job_id
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     db = get_db_client(access_token)
     await db.table("kraven_jobs").insert(

@@ -264,8 +264,10 @@ async def evaluate_and_save_match(
     internship: dict[str, Any],
     use_ai: bool = True,
     access_token: str | None = None,
+    profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    profile = await get_or_create_profile(user_id, access_token)
+    if profile is None:
+        profile = await get_or_create_profile(user_id, access_token)
     baseline = compute_deterministic_match(profile, internship)
     final = dict(baseline)
     ai_provider = "deterministic"
