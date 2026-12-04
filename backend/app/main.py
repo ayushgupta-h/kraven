@@ -21,7 +21,11 @@ from app.routers import (
     settings,
 )
 
-app = FastAPI(title="InternOps Backend API", version="2.0.0")
+app = FastAPI(
+    title="InternOps Backend API",
+    version="2.0.0",
+    telemetry={"tracing": False, "metrics": False, "logs": False},
+)
 
 app.add_middleware(
     CORSMiddleware,
