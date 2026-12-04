@@ -23,7 +23,13 @@ import {
   SectionHeader,
 } from "../components/ui/SharedUi";
 import { apiFetch, downloadApiFile } from "../lib/api";
-import { INTERNSHIP_DOMAINS, TARGET_REGIONS } from "../lib/types";
+import {
+  INTERNSHIP_DOMAINS,
+  POPULAR_CITIES,
+  TARGET_CITIES_BY_REGION,
+  TARGET_REGIONS,
+  matchesCityFilter,
+} from "../lib/types";
 
 const SOURCES = [
   { id: "greenhouse", label: "Greenhouse ATS" },
@@ -84,6 +90,8 @@ export default function DiscoverPage() {
     "Europe",
     "Remote",
   ]);
+  const [selectedCities, setSelectedCities] = useState<string[]>([]);
+  const [customCityInput, setCustomCityInput] = useState("");
   const [selectedSources, setSelectedSources] = useState<string[]>([
     "greenhouse",
     "lever",
@@ -101,6 +109,7 @@ export default function DiscoverPage() {
   } | null>(null);
 
   const [unfilteredTotal, setUnfilteredTotal] = useState(0);
+  const [availableCities, setAvailableCities] = useState<string[]>([]);
   const [filterError, setFilterError] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [exportingXlsx, setExportingXlsx] = useState(false);
@@ -109,6 +118,7 @@ export default function DiscoverPage() {
   const [q, setQ] = useState("");
   const [fDomain, setFDomain] = useState("");
   const [fRegion, setFRegion] = useState("");
+  const [fCity, setFCity] = useState("");
   const [fWorkMode, setFWorkMode] = useState("");
   const [fPaid, setFPaid] = useState("");
   const [fMinStipend, setFMinStipend] = useState("");
@@ -131,6 +141,7 @@ export default function DiscoverPage() {
     if (q) params.set("q", q);
     if (fDomain) params.set("domain", fDomain);
     if (fRegion) params.set("region", fRegion);
+    if (fCity) params.set("city", fCity);
     if (fWorkMode) params.set("workMode", fWorkMode);
     if (fPaid) params.set("paid", fPaid);
     if (fMinStipend) params.set("minStipend", fMinStipend);
@@ -160,6 +171,7 @@ export default function DiscoverPage() {
       const data = await res.json();
       setItems(data.internships || []);
       setUnfilteredTotal(data.unfilteredTotal ?? (data.internships || []).length);
+      setAvailableCities(data.availableCities || []);
       setLoading(false);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -170,6 +182,7 @@ export default function DiscoverPage() {
     q,
     fDomain,
     fRegion,
+    fCity,
     fWorkMode,
     fPaid,
     fMinStipend,
@@ -188,6 +201,7 @@ export default function DiscoverPage() {
     q ||
       fDomain ||
       fRegion ||
+      fCity ||
       fWorkMode ||
       fPaid ||
       fMinStipend ||
@@ -203,6 +217,7 @@ export default function DiscoverPage() {
     setQ("");
     setFDomain("");
     setFRegion("");
+    setFCity("");
     setFWorkMode("");
     setFPaid("");
     setFMinStipend("");
@@ -225,6 +240,7 @@ export default function DiscoverPage() {
           return false;
         }
       }
+      if (fCity && !matchesCityFilter(item.location, item.title, fCity)) return false;
       if (fWorkMode && item.workMode !== fWorkMode) return false;
       if (fPaid && item.isPaid !== fPaid) return false;
       if (fEligibility && (item.match?.eligibilityGate || "UNSCORED") !== fEligibility) {
@@ -235,7 +251,7 @@ export default function DiscoverPage() {
       }
       return true;
     });
-  }, [items, fDomain, fRegion, fWorkMode, fPaid, fEligibility, fAcceptingOnly]);
+  }, [items, fDomain, fRegion, fCity, fWorkMode, fPaid, fEligibility, fAcceptingOnly]);
 
   useEffect(() => {
     setItems([]);
@@ -305,10 +321,38 @@ export default function DiscoverPage() {
       query: launchQuery,
       domains: selectedDomains,
       regions: selectedRegions,
+      cities: selectedCities,
       sources: selectedSources,
       customUrls,
     });
   };
+
+  const addCustomCity = () => {
+    const city = customCityInput.trim();
+    if (!city) return;
+    if (!selectedCities.some((c) => c.toLowerCase() === city.toLowerCase())) {
+      setSelectedCities((prev) => [...prev, city]);
+    }
+    setCustomCityInput("");
+  };
+
+  const presetCitySet = useMemo(() => {
+    const s = new Set<string>();
+    TARGET_CITIES_BY_REGION.forEach((g) => g.cities.forEach((c) => s.add(c.toLowerCase())));
+    return s;
+  }, []);
+
+  const extraDiscoveredCities = useMemo(
+    () => availableCities.filter((c) => !presetCitySet.has(c.toLowerCase())),
+    [availableCities, presetCitySet]
+  );
+
+  const launchCityOptions = useMemo(() => {
+    const extra = selectedCities.filter(
+      (c) => !POPULAR_CITIES.some((p) => p.toLowerCase() === c.toLowerCase())
+    );
+    return [...POPULAR_CITIES, ...extra];
+  }, [selectedCities]);
 
   const handleSaveToTracker = async (internshipId: string) => {
     await apiFetch("/api/applications", {
@@ -472,6 +516,53 @@ export default function DiscoverPage() {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-mono text-zinc-400 block mb-1.5">
+                  Target Cities (optional — e.g. Bangalore, London, San Francisco)
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {launchCityOptions.map((c) => {
+                    const active = selectedCities.includes(c);
+                    return (
+                      <button
+                        type="button"
+                        key={c}
+                        onClick={() => toggleItem(selectedCities, c, setSelectedCities)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-mono transition-colors border ${
+                          active
+                            ? "bg-[#2055FF]/25 border-[#3B82F6]/60 text-blue-200"
+                            : "bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-white"
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={customCityInput}
+                    onChange={(e) => setCustomCityInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCustomCity();
+                      }
+                    }}
+                    placeholder="Add any city (e.g. Bangalore, Tokyo, Austin)..."
+                    className="glass-input flex-1 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={addCustomCity}
+                    className="btn-secondary px-3 py-1.5 text-[11px]"
+                  >
+                    Add City
+                  </button>
                 </div>
               </div>
             </div>
@@ -669,7 +760,7 @@ export default function DiscoverPage() {
             <select
               value={fRegion}
               onChange={(e) => setFRegion(e.target.value)}
-              className="glass-input py-2 text-xs bg-[#121216]"
+              className="glass-input py-2 text-xs bg-[#0B0C10]"
             >
               <option value="">All Regions</option>
               {TARGET_REGIONS.map((r) => (
@@ -679,6 +770,44 @@ export default function DiscoverPage() {
               ))}
               <option value="Global">Global</option>
             </select>
+            <select
+              value={fCity}
+              onChange={(e) => setFCity(e.target.value)}
+              aria-label="Filter by City"
+              className="glass-input py-2 text-xs bg-[#0B0C10]"
+            >
+              <option value="">All Cities</option>
+              {TARGET_CITIES_BY_REGION.map((group) => (
+                <optgroup key={group.region} label={group.region}>
+                  {group.cities.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              {extraDiscoveredCities.length > 0 && (
+                <optgroup label="Other Discovered Cities">
+                  {extraDiscoveredCities.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {fCity &&
+                !presetCitySet.has(fCity.toLowerCase()) &&
+                !extraDiscoveredCities.some((c) => c.toLowerCase() === fCity.toLowerCase()) && (
+                  <option value={fCity}>{fCity}</option>
+                )}
+            </select>
+            <input
+              value={fCity}
+              onChange={(e) => setFCity(e.target.value)}
+              placeholder="Or type any city (e.g. Bangalore)..."
+              aria-label="Custom City Filter"
+              className="glass-input py-2 text-xs"
+            />
             <select
               value={fWorkMode}
               onChange={(e) => setFWorkMode(e.target.value)}

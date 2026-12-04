@@ -34,17 +34,20 @@ async def search_internships_via_firecrawl(
     query: str,
     domains: list[str],
     regions: list[str],
+    cities: list[str] | None = None,
     opportunity_type: str = "internship",
 ) -> tuple[list[dict[str, Any]], list[str]]:
     if not api_key:
         return [], ["Firecrawl API key not configured"]
 
     domain_part = " OR ".join(domains[:2]) if domains else "software AI engineering"
+    city_part = " ".join((cities or [])[:3])
     region_part = " ".join(regions[:2]) if regions else "India USA Europe remote"
+    geo_part = f"{city_part} {region_part}".strip()
     q = (
-        f"{query or ''} {domain_part} full time job openings 2026 {region_part} apply".strip()
+        f"{query or ''} {domain_part} full time job openings 2026 {geo_part} apply".strip()
         if opportunity_type == "job"
-        else f"{query or ''} {domain_part} internship 2026 {region_part} apply".strip()
+        else f"{query or ''} {domain_part} internship 2026 {geo_part} apply".strip()
     )
 
     await wait_for_host_slot("api.firecrawl.dev", 400)

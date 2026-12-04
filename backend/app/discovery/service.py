@@ -221,6 +221,7 @@ async def execute_discovery_pipeline(
     warnings: list[str] = []
     sources = req.get("sources") or []
     query = req.get("query") or ""
+    cities = [str(c).strip() for c in (req.get("cities") or []) if str(c).strip()]
 
     try:
         if on_progress:
@@ -228,13 +229,13 @@ async def execute_discovery_pipeline(
         tasks: list[Awaitable[list[dict[str, Any]]]] = []
         if "greenhouse" in sources:
             for b in DEFAULT_GREENHOUSE_BOARDS:
-                tasks.append(_safe_coro(fetch_greenhouse_board(b["token"], b["name"], opportunity_type, query)))
+                tasks.append(_safe_coro(fetch_greenhouse_board(b["token"], b["name"], opportunity_type, query, cities)))
         if "lever" in sources:
             for b in DEFAULT_LEVER_BOARDS:
-                tasks.append(_safe_coro(fetch_lever_board(b["token"], b["name"], opportunity_type, query)))
+                tasks.append(_safe_coro(fetch_lever_board(b["token"], b["name"], opportunity_type, query, cities)))
         if "ashby" in sources:
             for b in DEFAULT_ASHBY_BOARDS:
-                tasks.append(_safe_coro(fetch_ashby_board(b["token"], b["name"], opportunity_type, query)))
+                tasks.append(_safe_coro(fetch_ashby_board(b["token"], b["name"], opportunity_type, query, cities)))
         if "remotive" in sources:
             tasks.append(_safe_coro(fetch_remotive_internships(query, opportunity_type)))
         if "arbeitnow" in sources:
@@ -254,7 +255,7 @@ async def execute_discovery_pipeline(
                 if not ok:
                     warnings.append(f"Blocked URL {raw_url}: {reason}")
                     continue
-                handled, ats_items = await try_fetch_custom_ats_url(raw_url, opportunity_type, query)
+                handled, ats_items = await try_fetch_custom_ats_url(raw_url, opportunity_type, query, cities)
                 if handled:
                     collected.extend(ats_items)
                 else:
@@ -275,6 +276,7 @@ async def execute_discovery_pipeline(
                 query=query,
                 domains=req.get("domains") or [],
                 regions=req.get("regions") or [],
+                cities=cities,
                 opportunity_type=opportunity_type,
             )
             warnings.extend(fc_errors)

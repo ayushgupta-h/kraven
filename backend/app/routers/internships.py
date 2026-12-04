@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.auth.session import UserContext, get_current_user_context
+from app.discovery.classifier import expand_city_terms, extract_known_cities, matches_city_filter
 from app.discovery.service import map_internship_row
 from app.jobs.worker import enqueue_background_job
 from app.matching.evaluator import get_match_for_internship, list_all_matches_for_user
@@ -29,6 +30,7 @@ async def list_internships(
     q: str = Query(default=""),
     domain: str = Query(default=""),
     region: str = Query(default=""),
+    city: str = Query(default=""),
     workMode: str = Query(default=""),
     paid: str = Query(default=""),
     minStipend: str = Query(default="0"),
@@ -71,17 +73,23 @@ async def list_internships(
         items.append(mapped)
 
     unfiltered_total = len(items)
+    available_cities = extract_known_cities(items)
+    q_terms = expand_city_terms(q_low) if q_low else []
     filtered = []
     for item in items:
         if q_low:
             hay = f"{item['title']} {item['company']} {item['location']} {' '.join(item['requiredSkills'])} {item['cleanedDescription'][:1000]}".lower()
-            if q_low not in hay:
+            if q_low not in hay and not any(
+                matches_city_filter(item["location"], item["title"], term) for term in q_terms
+            ):
                 continue
         if domain and not any(d.lower() == domain.lower() for d in item["domainTags"]):
             continue
         if region and item["region"].lower() != region.lower():
             if not (region.lower() == "remote" and item["workMode"] == "remote"):
                 continue
+        if city and not matches_city_filter(item["location"], item["title"], city):
+            continue
         if workMode and item["workMode"] != workMode:
             continue
         if paid and item["isPaid"] != paid:
@@ -125,7 +133,12 @@ async def list_internships(
     else:
         filtered.sort(key=lambda x: x["discoveredAt"], reverse=True)
 
-    return {"internships": filtered, "total": len(filtered), "unfilteredTotal": unfiltered_total}
+    return {
+        "internships": filtered,
+        "total": len(filtered),
+        "unfilteredTotal": unfiltered_total,
+        "availableCities": available_cities,
+    }
 
 
 @router.post("/sweep", status_code=202)

@@ -20,6 +20,7 @@ class DiscoverBody(BaseModel):
     query: str = Field(default="", max_length=160)
     domains: list[str] = Field(default_factory=list)
     regions: list[str] = Field(default_factory=list)
+    cities: list[str] = Field(default_factory=list)
     sources: list[SourceLiteral] = Field(
         default_factory=lambda: ["greenhouse", "lever", "ashby", "remotive", "arbeitnow", "firecrawl"],
         min_length=1,

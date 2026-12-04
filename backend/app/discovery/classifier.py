@@ -43,6 +43,76 @@ _EUROPE_RX = re.compile(
     re.IGNORECASE,
 )
 
+CITY_ALIASES: dict[str, tuple[str, ...]] = {
+    "Bangalore": ("bangalore", "bengaluru", "blr"),
+    "Hyderabad": ("hyderabad",),
+    "Mumbai": ("mumbai", "bombay", "navi mumbai"),
+    "Pune": ("pune",),
+    "Delhi NCR": ("delhi", "new delhi", "gurgaon", "gurugram", "noida", "ncr"),
+    "Chennai": ("chennai", "madras"),
+    "Kolkata": ("kolkata", "calcutta"),
+    "San Francisco": ("san francisco", "bay area", "palo alto", "mountain view", "menlo park", "sf"),
+    "New York": ("new york", "nyc", "manhattan", "brooklyn"),
+    "Seattle": ("seattle", "bellevue", "redmond"),
+    "Austin": ("austin",),
+    "Boston": ("boston", "cambridge, ma"),
+    "Chicago": ("chicago",),
+    "Washington, D.C.": ("washington, d.c.", "washington, dc", "washington dc"),
+    "Los Angeles": ("los angeles",),
+    "London": ("london",),
+    "Berlin": ("berlin",),
+    "Paris": ("paris",),
+    "Amsterdam": ("amsterdam",),
+    "Dublin": ("dublin",),
+    "Munich": ("munich", "münchen"),
+    "Zurich": ("zurich", "zürich"),
+    "Lisbon": ("lisbon",),
+    "Singapore": ("singapore",),
+    "Toronto": ("toronto",),
+    "Vancouver": ("vancouver",),
+    "Sydney": ("sydney",),
+    "Tokyo": ("tokyo",),
+    "Seoul": ("seoul",),
+    "Dubai": ("dubai",),
+}
+
+
+def expand_city_terms(city_query: str) -> list[str]:
+    low = (city_query or "").strip().lower()
+    if not low:
+        return []
+    for canonical, aliases in CITY_ALIASES.items():
+        if low == canonical.lower() or low in aliases:
+            terms = [canonical.lower(), *aliases]
+            return list(dict.fromkeys(terms))
+    return [low]
+
+
+def _term_in_text(term: str, haystack: str) -> bool:
+    if len(term) <= 3:
+        return bool(re.search(rf"\b{re.escape(term)}\b", haystack))
+    return term in haystack
+
+
+def matches_city_filter(location: str, title: str, city_query: str) -> bool:
+    terms = expand_city_terms(city_query)
+    if not terms:
+        return True
+    hay = f"{location or ''} {title or ''}".lower()
+    return any(_term_in_text(term, hay) for term in terms)
+
+
+def extract_known_cities(items: list[dict[str, Any]]) -> list[str]:
+    counts: dict[str, int] = {}
+    for item in items:
+        loc = str(item.get("location") or "")
+        title = str(item.get("title") or "")
+        hay = f"{loc} {title}".lower()
+        for canonical, aliases in CITY_ALIASES.items():
+            if any(_term_in_text(alias, hay) for alias in aliases):
+                counts[canonical] = counts.get(canonical, 0) + 1
+    return [city for city, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
 
 def is_internship_candidate(title: str, description: str) -> bool:
     if _INTERNSHIP_KEYWORDS.search(title or ""):

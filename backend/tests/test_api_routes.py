@@ -108,5 +108,53 @@ def test_authenticated_endpoints_flow():
         rm_res = client.post("/api/roadmap/analyze", json={"opportunityType": "internship"})
         assert rm_res.status_code == 200
         assert rm_res.json()["snapshot"]["analyzedCount"] == 1
+
+        # Seed Bangalore (spelled Bengaluru) and London items and verify city filter + availableCities
+        asyncio.run(
+            ingest_raw_internships(
+                "api-user-1",
+                [
+                    {
+                        "title": "Data Science Engineer",
+                        "company": "BengaluruTech",
+                        "sourceName": "Greenhouse",
+                        "sourceType": "greenhouse",
+                        "sourceUrl": "https://boards.greenhouse.io/btech/1",
+                        "location": "Bengaluru, India",
+                        "rawDescription": "Build Python ML pipelines in Bengaluru.",
+                    },
+                    {
+                        "title": "Applied AI Engineer",
+                        "company": "LondonLabs",
+                        "sourceName": "Greenhouse",
+                        "sourceType": "greenhouse",
+                        "sourceUrl": "https://boards.greenhouse.io/llabs/2",
+                        "location": "London, United Kingdom",
+                        "rawDescription": "Work on distributed AI systems in London.",
+                    },
+                ],
+                "job",
+            )
+        )
+        blr_res = client.get("/api/internships?type=job&city=Bangalore")
+        assert blr_res.status_code == 200
+        blr_data = blr_res.json()
+        assert blr_data["total"] == 1
+        assert blr_data["internships"][0]["company"] == "BengaluruTech"
+        assert "Bangalore" in blr_data["availableCities"]
+        assert "London" in blr_data["availableCities"]
+
+        disc_res = client.post(
+            "/api/discover",
+            json={
+                "opportunityType": "job",
+                "query": "Data Scientist",
+                "regions": ["India", "Europe"],
+                "cities": ["Bangalore", "London"],
+                "sources": ["greenhouse"],
+            },
+        )
+        assert disc_res.status_code == 202
+        assert "job" in disc_res.json()
     finally:
         app.dependency_overrides.clear()

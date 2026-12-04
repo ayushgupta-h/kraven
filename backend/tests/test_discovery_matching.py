@@ -11,6 +11,7 @@ from app.discovery.classifier import (
     extract_stipend,
     is_internship_candidate,
     is_job_candidate,
+    matches_city_filter,
 )
 from app.discovery.service import ingest_raw_internships, map_internship_row, run_expiry_sweep
 from app.matching.evaluator import compute_deterministic_match
@@ -259,4 +260,14 @@ def test_data_science_and_analyst_domain_classification():
         assert "Data Science" in domains, f"Expected Data Science for {title}, got {domains}"
 
     assert classify_domains("Accounting Analyst", "Financial ledger reconciliation and AP/AR.") == ["Other Tech"]
+
+
+def test_city_alias_matching():
+    assert matches_city_filter("Bengaluru, India", "Data Scientist", "Bangalore") is True
+    assert matches_city_filter("Bangalore, Karnataka", "Backend Engineer", "Bengaluru") is True
+    assert matches_city_filter("Hybrid - NYC", "AI Engineer", "New York") is True
+    assert matches_city_filter("San Francisco Bay Area", "ML Intern", "San Francisco") is True
+    # Short aliases like 'sf' must respect word boundaries so 'Transfer' does not match.
+    assert matches_city_filter("Global Transfer Team", "Operations Intern", "SF") is False
+    assert matches_city_filter("Jaipur, Rajasthan", "Software Intern", "Jaipur") is True
 

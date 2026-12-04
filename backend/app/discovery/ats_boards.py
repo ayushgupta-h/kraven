@@ -7,7 +7,7 @@ from urllib.parse import quote, urlparse
 
 import httpx
 
-from app.discovery.classifier import matches_opportunity_type
+from app.discovery.classifier import matches_city_filter, matches_opportunity_type
 from app.security.rate_limiter import wait_for_host_slot
 
 _TECH_JOB_TITLE_RX = re.compile(
@@ -26,7 +26,30 @@ DEFAULT_GREENHOUSE_BOARDS = [
     {"token": "datadog", "name": "Datadog"},
     {"token": "discord", "name": "Discord"},
     {"token": "duolingo", "name": "Duolingo"},
+    {"token": "rubrik", "name": "Rubrik"},
+    {"token": "mongodb", "name": "MongoDB"},
+    {"token": "okta", "name": "Okta"},
+    {"token": "twilio", "name": "Twilio"},
 ]
+
+
+def _prioritize_by_cities(
+    items: list[dict[str, Any]],
+    cities: list[str] | None,
+    cap: int,
+) -> list[dict[str, Any]]:
+    if not cities:
+        return items[:cap]
+    matched: list[dict[str, Any]] = []
+    others: list[dict[str, Any]] = []
+    for item in items:
+        loc = str(item.get("location") or "")
+        title = str(item.get("title") or "")
+        if any(matches_city_filter(loc, title, c) for c in cities):
+            matched.append(item)
+        else:
+            others.append(item)
+    return (matched + others)[:cap]
 
 DEFAULT_LEVER_BOARDS = [
     {"token": "palantir", "name": "Palantir"},
@@ -74,6 +97,7 @@ async def fetch_greenhouse_board(
     company_name: str | None = None,
     opportunity_type: str = "internship",
     query: str | None = None,
+    cities: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     await wait_for_host_slot("boards-api.greenhouse.io", 200)
     url = f"https://boards-api.greenhouse.io/v1/boards/{quote(token, safe='')}/jobs?content=true"
@@ -84,8 +108,9 @@ async def fetch_greenhouse_board(
     data = res.json()
     results: list[dict[str, Any]] = []
     cap = 18 if opportunity_type == "job" else 1000
+    scan_limit = 200 if (cities and opportunity_type == "job") else cap
     for job in data.get("jobs") or []:
-        if len(results) >= cap:
+        if len(results) >= scan_limit:
             break
         title = job.get("title") or ""
         content = job.get("content") or ""
@@ -106,7 +131,7 @@ async def fetch_greenhouse_board(
                 "opportunityType": opportunity_type,
             }
         )
-    return results
+    return _prioritize_by_cities(results, cities, cap)
 
 
 async def fetch_lever_board(
@@ -114,6 +139,7 @@ async def fetch_lever_board(
     company_name: str | None = None,
     opportunity_type: str = "internship",
     query: str | None = None,
+    cities: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     await wait_for_host_slot("api.lever.co", 200)
     url = f"https://api.lever.co/v0/postings/{quote(token, safe='')}?mode=json"
@@ -127,8 +153,9 @@ async def fetch_lever_board(
 
     results: list[dict[str, Any]] = []
     cap = 18 if opportunity_type == "job" else 1000
+    scan_limit = 200 if (cities and opportunity_type == "job") else cap
     for job in jobs:
-        if len(results) >= cap:
+        if len(results) >= scan_limit:
             break
         title = job.get("text") or ""
         list_text = "\n".join(f"{l.get('text') or ''}\n{l.get('content') or ''}" for l in (job.get("lists") or []))
@@ -162,7 +189,7 @@ async def fetch_lever_board(
                 "opportunityType": opportunity_type,
             }
         )
-    return results
+    return _prioritize_by_cities(results, cities, cap)
 
 
 async def fetch_ashby_board(
@@ -170,6 +197,7 @@ async def fetch_ashby_board(
     company_name: str | None = None,
     opportunity_type: str = "internship",
     query: str | None = None,
+    cities: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     await wait_for_host_slot("api.ashbyhq.com", 200)
     url = f"https://api.ashbyhq.com/posting-api/job-board/{quote(token, safe='')}"
@@ -181,8 +209,9 @@ async def fetch_ashby_board(
 
     results: list[dict[str, Any]] = []
     cap = 18 if opportunity_type == "job" else 1000
+    scan_limit = 200 if (cities and opportunity_type == "job") else cap
     for job in data.get("jobs") or []:
-        if len(results) >= cap:
+        if len(results) >= scan_limit:
             break
         title = job.get("title") or ""
         desc = job.get("descriptionPlain") or job.get("descriptionHtml") or ""
@@ -206,24 +235,25 @@ async def fetch_ashby_board(
                 "opportunityType": opportunity_type,
             }
         )
-    return results
+    return _prioritize_by_cities(results, cities, cap)
 
 
 async def try_fetch_custom_ats_url(
     raw_url: str,
     opportunity_type: str = "internship",
     query: str | None = None,
+    cities: list[str] | None = None,
 ) -> tuple[bool, list[dict[str, Any]]]:
     try:
         u = urlparse(raw_url)
         host = (u.hostname or "").lower()
         segs = [s for s in u.path.split("/") if s]
         if host in ("boards.greenhouse.io", "job-boards.greenhouse.io") and segs:
-            return True, await fetch_greenhouse_board(segs[0], None, opportunity_type, query)
+            return True, await fetch_greenhouse_board(segs[0], None, opportunity_type, query, cities)
         if host == "jobs.lever.co" and segs:
-            return True, await fetch_lever_board(segs[0], None, opportunity_type, query)
+            return True, await fetch_lever_board(segs[0], None, opportunity_type, query, cities)
         if host == "jobs.ashbyhq.com" and segs:
-            return True, await fetch_ashby_board(segs[0], None, opportunity_type, query)
+            return True, await fetch_ashby_board(segs[0], None, opportunity_type, query, cities)
     except Exception:
         pass
     return False, []
