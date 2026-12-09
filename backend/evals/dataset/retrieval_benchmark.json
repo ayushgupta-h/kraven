@@ -1,0 +1,126 @@
+{
+  "corpus": [
+    {"id": "j01", "title": "AI/ML Engineering Intern (PyTorch & Transformers)", "company": "Anthropic", "location": "San Francisco, CA", "region": "USA", "workMode": "hybrid", "domainTags": ["AI/ML Engineering", "Generative AI"], "requiredSkills": ["Python", "PyTorch", "Transformers", "LLM"], "cleanedDescription": "Work on neural network pretraining, distributed PyTorch kernels, transformer scaling laws, and model evaluations."},
+    {"id": "j02", "title": "Generative AI & RAG Intern", "company": "Perplexity", "location": "San Francisco, CA", "region": "USA", "workMode": "onsite", "domainTags": ["Generative AI", "AI/ML Engineering"], "requiredSkills": ["Python", "RAG", "Embeddings", "pgvector", "FastAPI"], "cleanedDescription": "Build low-latency retrieval-augmented generation pipelines with vector search, HNSW indexing, and cross-encoder reranking."},
+    {"id": "j03", "title": "Applied AI Intern - Bengaluru", "company": "Rubrik", "location": "Bengaluru, India", "region": "India", "workMode": "hybrid", "domainTags": ["Generative AI", "Backend Engineering"], "requiredSkills": ["Python", "LLM", "LangGraph", "FastAPI", "PostgreSQL"], "cleanedDescription": "Develop bounded agentic workflows and semantic retrieval services for enterprise cloud data intelligence in Bengaluru."},
+    {"id": "j04", "title": "Backend Engineering Intern (Python & FastAPI)", "company": "Razorpay", "location": "Bengaluru, India", "region": "India", "workMode": "onsite", "domainTags": ["Backend Engineering", "Software Development"], "requiredSkills": ["Python", "FastAPI", "PostgreSQL", "Docker", "Redis"], "cleanedDescription": "Design high-throughput REST API microservices, Postgres query tuning, and async webhooks in Bangalore."},
+    {"id": "j05", "title": "Data Science & Analytics Intern", "company": "Flipkart", "location": "Bengaluru, India", "region": "India", "workMode": "hybrid", "domainTags": ["Data Science"], "requiredSkills": ["Python", "SQL", "Pandas", "Scikit-learn"], "cleanedDescription": "Build A/B testing frameworks, exploratory notebooks, customer funnel dashboards, and predictive models."},
+    {"id": "j06", "title": "Data Analyst Intern (BI & Dashboards)", "company": "Swiggy", "location": "Hyderabad, India", "region": "India", "workMode": "hybrid", "domainTags": ["Data Science"], "requiredSkills": ["SQL", "Tableau", "Pandas", "Python"], "cleanedDescription": "Translate delivery logistics telemetry into executive dashboards and SQL analytics reports."},
+    {"id": "j07", "title": "Full-Stack Software Engineer Intern", "company": "Figma", "location": "New York, NY", "region": "USA", "workMode": "hybrid", "domainTags": ["Full-Stack Development", "Software Development"], "requiredSkills": ["TypeScript", "React", "Node.js", "PostgreSQL"], "cleanedDescription": "Ship collaborative web editor interfaces in React and TypeScript backed by scalable APIs."},
+    {"id": "j08", "title": "Frontend Engineering Intern (React & UI Systems)", "company": "Linear", "location": "Remote", "region": "Global", "workMode": "remote", "domainTags": ["Full-Stack Development", "Software Development"], "requiredSkills": ["React", "TypeScript", "Tailwind CSS", "HTML", "CSS"], "cleanedDescription": "Craft keyboard-first product workflows with smooth animations and zero-jank rendering."},
+    {"id": "j09", "title": "Cloud & MLOps Platform Intern", "company": "Datadog", "location": "London, United Kingdom", "region": "Europe", "workMode": "hybrid", "domainTags": ["Other Tech", "Backend Engineering"], "requiredSkills": ["Docker", "Kubernetes", "Terraform", "Go", "AWS"], "cleanedDescription": "Automate container orchestration clusters, observability pipelines, and infrastructure-as-code deployments."},
+    {"id": "j10", "title": "AI Research Intern (Reasoning & Alignment)", "company": "OpenAI", "location": "San Francisco, CA", "region": "USA", "workMode": "onsite", "domainTags": ["Research Internships", "AI/ML Engineering"], "requiredSkills": ["Python", "PyTorch", "Fine-tuning", "LLM"], "cleanedDescription": "Publish ablations on RLHF alignment, automated eval harnesses, and reasoning benchmarks for frontier models."},
+    {"id": "j11", "title": "Computer Vision Intern (Neural Rendering)", "company": "Runway", "location": "New York, NY", "region": "USA", "workMode": "onsite", "domainTags": ["AI/ML Engineering", "Research Internships"], "requiredSkills": ["PyTorch", "Computer Vision", "CUDA", "Python"], "cleanedDescription": "Train diffusion and video synthesis models with custom CUDA kernels and optical flow datasets."},
+    {"id": "j12", "title": "Distributed Systems Intern (Storage Engine)", "company": "MongoDB", "location": "Dublin, Ireland", "region": "Europe", "workMode": "hybrid", "domainTags": ["Backend Engineering", "Software Development"], "requiredSkills": ["C++", "Go", "Linux", "PostgreSQL"], "cleanedDescription": "Optimize storage engine concurrency, B-tree replication, and query planner latency."},
+    {"id": "j13", "title": "Mobile Engineering Intern (iOS & Swift)", "company": "Spotify", "location": "London, United Kingdom", "region": "Europe", "workMode": "hybrid", "domainTags": ["Software Development"], "requiredSkills": ["Swift", "iOS", "Git"], "cleanedDescription": "Build audio playback controls and offline caching in native iOS applications."},
+    {"id": "j14", "title": "Security Engineering Intern (AppSec)", "company": "Cloudflare", "location": "Austin, TX", "region": "USA", "workMode": "hybrid", "domainTags": ["Other Tech", "Backend Engineering"], "requiredSkills": ["Python", "Go", "Linux", "Docker"], "cleanedDescription": "Audit zero-trust edge proxies, SSRF mitigations, and cryptographic key management services."},
+    {"id": "j15", "title": "LLM Evaluation & Prompt Engineering Intern", "company": "Cohere", "location": "Toronto, Canada", "region": "Global", "workMode": "hybrid", "domainTags": ["Generative AI", "Data Science"], "requiredSkills": ["Python", "LLM", "NLP", "Embeddings"], "cleanedDescription": "Construct golden evaluation datasets, NDCG retrieval metrics, and LLM-as-a-Judge faithfulness graders."},
+    {"id": "j16", "title": "Quant & ML Research Intern", "company": "Tower Research", "location": "Mumbai, India", "region": "India", "workMode": "onsite", "domainTags": ["Data Science", "AI/ML Engineering"], "requiredSkills": ["Python", "C++", "NumPy", "Pandas", "Statistics"], "cleanedDescription": "Analyze market microstructure time series using statistical modeling and numerical C++ backtesters."},
+    {"id": "j17", "title": "Search & Information Retrieval Intern", "company": "Algolia", "location": "Paris, France", "region": "Europe", "workMode": "hybrid", "domainTags": ["AI/ML Engineering", "Backend Engineering"], "requiredSkills": ["Python", "Rust", "Embeddings", "RAG"], "cleanedDescription": "Design hybrid BM25 plus dense HNSW vector search fusion and semantic reranking systems."},
+    {"id": "j18", "title": "DevOps & SRE Intern", "company": "Twilio", "location": "Bengaluru, India", "region": "India", "workMode": "remote", "domainTags": ["Other Tech", "Backend Engineering"], "requiredSkills": ["Kubernetes", "Docker", "AWS", "CI/CD", "Terraform"], "cleanedDescription": "Maintain multi-region Kubernetes workloads, GitHub Actions CI/CD pipelines, and SLO alerts."},
+    {"id": "j19", "title": "Natural Language Processing Intern", "company": "Mistral AI", "location": "Paris, France", "region": "Europe", "workMode": "onsite", "domainTags": ["AI/ML Engineering", "Generative AI"], "requiredSkills": ["PyTorch", "Transformers", "NLP", "Fine-tuning"], "cleanedDescription": "Train multilingual tokenization and LoRA fine-tuning recipes for open-weights foundation models."},
+    {"id": "j20", "title": "Product Data Scientist Intern", "company": "Stripe", "location": "Seattle, WA", "region": "USA", "workMode": "hybrid", "domainTags": ["Data Science"], "requiredSkills": ["SQL", "Python", "Pandas", "A/B Testing"], "cleanedDescription": "Measure checkout conversion lifts using causal inference, SQL queries, and cohort metrics."},
+    {"id": "j21", "title": "Android Developer Intern (Kotlin)", "company": "Duolingo", "location": "Pittsburgh, PA", "region": "USA", "workMode": "onsite", "domainTags": ["Software Development"], "requiredSkills": ["Kotlin", "Android", "Git"], "cleanedDescription": "Build gamified streak animations and spaced-repetition mobile exercises on Android."},
+    {"id": "j22", "title": "Open-Source Python SDK Intern", "company": "LangChain", "location": "Remote", "region": "Global", "workMode": "remote", "domainTags": ["Open-Source Internships", "Generative AI"], "requiredSkills": ["Python", "LangChain", "LangGraph", "RAG"], "cleanedDescription": "Maintain open-source tool-calling agent connectors, tracing callbacks, and vectorstore integrations."},
+    {"id": "j23", "title": "Database Internals Intern (Postgres & Vectors)", "company": "Supabase", "location": "Remote", "region": "Global", "workMode": "remote", "domainTags": ["Backend Engineering", "Open-Source Internships"], "requiredSkills": ["PostgreSQL", "pgvector", "SQL", "Rust"], "cleanedDescription": "Improve pgvector index build throughput, connection pooling, and Row-Level Security ergonomics."},
+    {"id": "j24", "title": "Speech & Multimodal GenAI Intern", "company": "ElevenLabs", "location": "London, United Kingdom", "region": "Europe", "workMode": "hybrid", "domainTags": ["Generative AI", "Research Internships"], "requiredSkills": ["PyTorch", "Deep Learning", "Python"], "cleanedDescription": "Research expressive neural audio synthesis and low-latency streaming transformer decoders."},
+    {"id": "j25", "title": "Full-Stack TypeScript & AI Product Intern", "company": "Replit", "location": "San Francisco, CA", "region": "USA", "workMode": "onsite", "domainTags": ["Full-Stack Development", "Generative AI"], "requiredSkills": ["TypeScript", "React", "Next.js", "Python", "LLM"], "cleanedDescription": "Build browser-based AI coding agent workflows in Next.js, TypeScript, and Python sandboxes."},
+    {"id": "j26", "title": "Backend API & Payments Intern", "company": "Plaid", "location": "New York, NY", "region": "USA", "workMode": "hybrid", "domainTags": ["Backend Engineering"], "requiredSkills": ["Go", "PostgreSQL", "REST API", "Docker"], "cleanedDescription": "Build financial data aggregation endpoints with idempotent retries and structured telemetry."},
+    {"id": "j27", "title": "Machine Learning Data Pipeline Intern", "company": "Scale AI", "location": "San Francisco, CA", "region": "USA", "workMode": "onsite", "domainTags": ["Data Science", "AI/ML Engineering"], "requiredSkills": ["Python", "Spark", "SQL", "AWS"], "cleanedDescription": "Build high-quality RLHF evaluation datasets and automated annotation quality pipelines."},
+    {"id": "j28", "title": "Technical Writer & Developer Advocate Intern", "company": "Vercel", "location": "Remote", "region": "Global", "workMode": "remote", "domainTags": ["Full-Stack Development"], "requiredSkills": ["Next.js", "React", "TypeScript"], "cleanedDescription": "Create developer tutorials, starter templates, and edge deployment guides."},
+    {"id": "j29", "title": "Junior Django Web Intern", "company": "Zoho", "location": "Chennai, India", "region": "India", "workMode": "onsite", "domainTags": ["Backend Engineering", "Software Development"], "requiredSkills": ["Python", "Django", "PostgreSQL", "HTML", "CSS"], "cleanedDescription": "Develop SaaS CRM modules using Django templates and relational Postgres schemas."},
+    {"id": "j30", "title": "Quantitative Analyst Intern", "company": "Goldman Sachs", "location": "Hyderabad, India", "region": "India", "workMode": "onsite", "domainTags": ["Data Science"], "requiredSkills": ["Python", "SQL", "Statistics", "NumPy"], "cleanedDescription": "Model fixed-income risk curves and run scenario simulations in Python."}
+  ],
+  "queries": [
+    {
+      "id": "q01",
+      "query": "deep learning framework training neural networks",
+      "relevance": {"j01": 3, "j11": 3, "j19": 3, "j24": 3, "j10": 2}
+    },
+    {
+      "id": "q02",
+      "query": "semantic vector database retrieval augmented generation",
+      "relevance": {"j02": 3, "j17": 3, "j23": 2, "j03": 2, "j22": 2}
+    },
+    {
+      "id": "q03",
+      "query": "Bangalore Python web API microservices internship",
+      "relevance": {"j04": 3, "j03": 2, "j29": 1}
+    },
+    {
+      "id": "q04",
+      "query": "data visualization business intelligence SQL reporting",
+      "relevance": {"j06": 3, "j05": 2, "j20": 2, "j30": 1}
+    },
+    {
+      "id": "q05",
+      "query": "agentic LLM workflows tool calling evaluation",
+      "relevance": {"j03": 3, "j22": 3, "j15": 3, "j10": 2, "j25": 2}
+    },
+    {
+      "id": "q06",
+      "query": "container orchestration Kubernetes cloud infrastructure",
+      "relevance": {"j09": 3, "j18": 3, "j14": 1}
+    },
+    {
+      "id": "q07",
+      "query": "React TypeScript frontend web application",
+      "relevance": {"j08": 3, "j07": 3, "j25": 2, "j28": 2}
+    },
+    {
+      "id": "q08",
+      "query": "AI alignment benchmarks RLHF research publications",
+      "relevance": {"j10": 3, "j15": 2, "j27": 2, "j01": 1}
+    },
+    {
+      "id": "q09",
+      "query": "Postgres indexing query performance database internals",
+      "relevance": {"j23": 3, "j12": 3, "j04": 1}
+    },
+    {
+      "id": "q10",
+      "query": "London cloud SRE observability DevOps",
+      "relevance": {"j09": 3, "j18": 2, "j13": 1}
+    },
+    {
+      "id": "q11",
+      "query": "generative AI San Francisco hybrid RAG LLM",
+      "relevance": {"j02": 3, "j01": 3, "j25": 2, "j10": 2}
+    },
+    {
+      "id": "q12",
+      "query": "Bengaluru data science machine learning",
+      "relevance": {"j05": 3, "j03": 2, "j06": 1}
+    },
+    {
+      "id": "q13",
+      "query": "computer vision CUDA video diffusion",
+      "relevance": {"j11": 3, "j24": 1, "j01": 1}
+    },
+    {
+      "id": "q14",
+      "query": "open source Python langchain agent",
+      "relevance": {"j22": 3, "j23": 2, "j03": 2}
+    },
+    {
+      "id": "q15",
+      "query": "multilingual NLP LoRA fine-tuning transformers",
+      "relevance": {"j19": 3, "j01": 2, "j10": 2, "j15": 2}
+    },
+    {
+      "id": "q16",
+      "query": "A/B testing causal inference experimentation SQL",
+      "relevance": {"j20": 3, "j05": 3, "j06": 1, "j30": 1}
+    },
+    {
+      "id": "q17",
+      "query": "BM25 dense retrieval cross-encoder reranking",
+      "relevance": {"j17": 3, "j02": 3, "j15": 2}
+    },
+    {
+      "id": "q18",
+      "query": "mobile iOS Swift native app",
+      "relevance": {"j13": 3, "j21": 1}
+    }
+  ]
+}

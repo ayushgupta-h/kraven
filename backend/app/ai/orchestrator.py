@@ -40,6 +40,8 @@ class ProviderCredentials:
     keys: dict[str, str]
     models: dict[str, str]
     firecrawlKey: str
+    rerankerProvider: str = "auto"
+    rerankerKey: str = ""
 
 
 @dataclass
@@ -94,7 +96,7 @@ async def get_effective_credentials(
             row = (
                 await db.table("kraven_settings")
                 .select(
-                    "provider_order, encrypted_groq_key, encrypted_openrouter_key, encrypted_gemini_key, encrypted_firecrawl_key, groq_model, openrouter_model, gemini_model"
+                    "provider_order, encrypted_groq_key, encrypted_openrouter_key, encrypted_gemini_key, encrypted_firecrawl_key, groq_model, openrouter_model, gemini_model, reranker_provider, encrypted_reranker_key"
                 )
                 .eq("user_id", user_id)
                 .maybe_single()
@@ -115,7 +117,21 @@ async def get_effective_credentials(
         "gemini": (row or {}).get("gemini_model") or DEFAULT_MODELS["gemini"],
     }
     firecrawl_key = _safe_decrypt((row or {}).get("encrypted_firecrawl_key")) or os.getenv("FIRECRAWL_API_KEY", "")
-    return ProviderCredentials(order=order, keys=keys, models=models, firecrawlKey=firecrawl_key)
+    reranker_provider = ((row or {}).get("reranker_provider") or os.getenv("RERANKER_PROVIDER") or "auto").strip().lower()
+    reranker_key = (
+        _safe_decrypt((row or {}).get("encrypted_reranker_key"))
+        or os.getenv("JINA_API_KEY", "")
+        or os.getenv("COHERE_API_KEY", "")
+        or os.getenv("HF_API_KEY", "")
+    )
+    return ProviderCredentials(
+        order=order,
+        keys=keys,
+        models=models,
+        firecrawlKey=firecrawl_key,
+        rerankerProvider=reranker_provider,
+        rerankerKey=reranker_key,
+    )
 
 
 async def _record_ai_call_log(

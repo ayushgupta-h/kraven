@@ -6,6 +6,14 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from app.ai.embeddings import (
+    build_internship_embedding_text,
+    build_profile_query_text,
+    cosine_similarity,
+    embed_and_store_internships,
+    embed_texts,
+    parse_pgvector,
+)
 from app.db.client import get_db_client
 from app.discovery.service import execute_discovery_pipeline, map_internship_row, run_expiry_sweep
 from app.matching.evaluator import evaluate_and_save_match, list_all_matches_for_user
@@ -190,7 +198,27 @@ async def _run_job(
                 q.execute(),
                 list_all_matches_for_user(user_id, access_token),
             )
-            rows = [r for r in (active_rows or []) if str(r["id"]) not in matches_map][:limit]
+            unscored = [r for r in (active_rows or []) if str(r["id"]) not in matches_map]
+            if len(unscored) > limit:
+                try:
+                    profile = await get_or_create_profile(user_id, access_token)
+                    q_text = build_profile_query_text(profile)
+                    if q_text:
+                        vecs, _ = await embed_texts(
+                            [q_text],
+                            task_type="RETRIEVAL_QUERY",
+                            user_id=user_id,
+                            access_token=access_token,
+                        )
+                        q_vec = vecs[0] if vecs else None
+                        if q_vec:
+                            unscored.sort(
+                                key=lambda r: cosine_similarity(q_vec, parse_pgvector(r.get("embedding"))),
+                                reverse=True,
+                            )
+                except Exception:
+                    pass
+            rows = unscored[:limit]
             scored = 0
             for row in rows:
                 await evaluate_and_save_match(
@@ -246,6 +274,53 @@ async def _run_job(
                 completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                 access_token=access_token,
             )
+
+        elif job_type == "backfill_embeddings":
+            rows = (
+                await db.table("kraven_internships")
+                .select("id, user_id, title, company, opportunity_type, location, region, work_mode, domain_tags_json, required_skills_json, experience_level, cleaned_description, embedding")
+                .eq("user_id", user_id)
+                .execute()
+            ) or []
+            missing = [r for r in rows if not parse_pgvector(r.get("embedding"))]
+            total_missing = len(missing)
+            if total_missing == 0:
+                await _update_job(
+                    user_id,
+                    job_id,
+                    status="completed",
+                    progress=100,
+                    stage_message=f"All {len(rows)} postings already have pgvector embeddings.",
+                    result={"embeddedCount": 0, "totalRows": len(rows), "provider": "cached"},
+                    completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    access_token=access_token,
+                )
+            else:
+                embedded = 0
+                provider_used = "local-semantic-hash-768"
+                for start in range(0, total_missing, 25):
+                    chunk = missing[start : start + 25]
+                    res = await embed_and_store_internships(user_id, chunk, access_token=access_token)
+                    embedded += int(res.get("embeddedCount") or 0)
+                    provider_used = str(res.get("provider") or provider_used)
+                    pct = min(98, max(10, int(((start + len(chunk)) / total_missing) * 95)))
+                    await _update_job(
+                        user_id,
+                        job_id,
+                        progress=pct,
+                        stage_message=f"Indexed {embedded}/{total_missing} postings into pgvector ({provider_used})...",
+                        access_token=access_token,
+                    )
+                await _update_job(
+                    user_id,
+                    job_id,
+                    status="completed",
+                    progress=100,
+                    stage_message=f"Indexed {embedded} postings into pgvector ({provider_used}).",
+                    result={"embeddedCount": embedded, "totalRows": len(rows), "provider": provider_used},
+                    completed_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    access_token=access_token,
+                )
     except asyncio.CancelledError:
         await _update_job(
             user_id,

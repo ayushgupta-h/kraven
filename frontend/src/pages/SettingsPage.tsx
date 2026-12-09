@@ -19,8 +19,11 @@ export default function SettingsPage() {
     openrouter: false,
     gemini: false,
     firecrawl: false,
+    reranker: false,
   });
 
+  const [rerankerProvider, setRerankerProvider] = useState("auto");
+  const [rerankerKey, setRerankerKey] = useState("");
   const [groqKey, setGroqKey] = useState("");
   const [openrouterKey, setOpenrouterKey] = useState("");
   const [geminiKey, setGeminiKey] = useState("");
@@ -42,6 +45,7 @@ export default function SettingsPage() {
       setProviderOrder(d.settings.order.join(","));
       setModels(d.settings.models);
       setConfigured(d.settings.configured);
+      setRerankerProvider(d.settings.rerankerProvider || "auto");
     }
     setLogs(d.logs || []);
     setLoading(false);
@@ -60,11 +64,13 @@ export default function SettingsPage() {
       groqModel: models.groq,
       openrouterModel: models.openrouter,
       geminiModel: models.gemini,
+      rerankerProvider,
     };
     if (groqKey.trim()) body.groqKey = groqKey.trim();
     if (openrouterKey.trim()) body.openrouterKey = openrouterKey.trim();
     if (geminiKey.trim()) body.geminiKey = geminiKey.trim();
     if (firecrawlKey.trim()) body.firecrawlKey = firecrawlKey.trim();
+    if (rerankerKey.trim()) body.rerankerKey = rerankerKey.trim();
 
     const res = await apiFetch("/api/settings", {
       method: "PUT",
@@ -76,6 +82,7 @@ export default function SettingsPage() {
       setOpenrouterKey("");
       setGeminiKey("");
       setFirecrawlKey("");
+      setRerankerKey("");
       setMessage("Settings encrypted and saved.");
       await load();
     }
@@ -245,6 +252,37 @@ export default function SettingsPage() {
               placeholder="Override Firecrawl Key (leave blank to keep current)"
               className="glass-input text-xs font-mono"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-white/[0.06]">
+            <div>
+              <label className="text-[11px] font-mono text-zinc-400 block mb-1.5">
+                Cross-Encoder Reranker ({configured.reranker ? "API Key Set" : "Free Built-in Active"})
+              </label>
+              <select
+                value={rerankerProvider}
+                onChange={(e) => setRerankerProvider(e.target.value)}
+                className="glass-input w-full text-xs font-mono bg-[#121216]"
+              >
+                <option value="auto">Auto (Configured Key or Built-in/LLM)</option>
+                <option value="jina">Jina Reranker v2 (Multilingual)</option>
+                <option value="cohere">Cohere Rerank v3.5</option>
+                <option value="huggingface">Hugging Face (BAAI/bge-reranker-v2-m3)</option>
+                <option value="llm">LLM Listwise Reranker (Groq/Gemini)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-mono text-zinc-400 block mb-1.5">
+                Optional Reranker API Key (Jina / Cohere / HF)
+              </label>
+              <input
+                type="password"
+                value={rerankerKey}
+                onChange={(e) => setRerankerKey(e.target.value)}
+                placeholder="Optional Reranker Key (AES-256-GCM encrypted)"
+                className="glass-input w-full text-xs font-mono"
+              />
+            </div>
           </div>
 
           {message && (

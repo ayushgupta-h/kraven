@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from pypdf import PdfReader
 
 from app.ai.orchestrator import complete_json
+from app.ai.rag import index_profile_chunks
 from app.db.client import get_db_client
 
 KNOWN_TECH_SKILLS = [
@@ -206,7 +207,12 @@ async def save_profile(
         .eq("user_id", user_id)
         .execute()
     )
-    return await get_or_create_profile(user_id, access_token)
+    saved = await get_or_create_profile(user_id, access_token)
+    try:
+        await index_profile_chunks(user_id, saved, access_token=access_token)
+    except Exception:
+        pass
+    return saved
 
 
 def deterministic_extract_resume(raw_text: str) -> dict[str, Any]:

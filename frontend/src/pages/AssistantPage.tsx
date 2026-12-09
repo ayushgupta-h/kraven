@@ -34,6 +34,33 @@ interface AtsReport {
   aiProvider: string;
 }
 
+interface AgentTrace {
+  agentVersion: string;
+  draft1Faithfulness: number;
+  finalFaithfulness: number;
+  draft1AtsScore: number;
+  finalAtsScore: number;
+  citationCoverage: number;
+  citationsUsed: string[];
+  unsupportedClaimsFound: string[];
+  unsupportedClaimsRemaining: string[];
+  revisionsRun: number;
+  criticNotes: string[];
+  retrievedChunks: Array<{
+    sourceId: string;
+    chunkType: string;
+    title: string;
+    similarity: number;
+    snippet: string;
+  }>;
+  steps: Array<{
+    step: string;
+    status: string;
+    latencyMs: number;
+    summary: string;
+  }>;
+}
+
 interface GeneratedDoc {
   id: string;
   internshipId: string;
@@ -42,6 +69,7 @@ interface GeneratedDoc {
   contentMd: string;
   atsScore: number | null;
   atsReport: AtsReport | null;
+  agentTrace?: AgentTrace | null;
   aiProvider: string;
   createdAt: string;
 }
@@ -454,6 +482,9 @@ export default function AssistantPage() {
                           <p className="text-[11px] font-mono text-zinc-400">
                             Engine: {doc.aiProvider}
                             {doc.atsScore !== null ? ` • ATS Score: ${doc.atsScore}/100` : ""}
+                            {doc.agentTrace
+                              ? ` • Groundedness: ${Math.round(doc.agentTrace.finalFaithfulness * 100)}%`
+                              : ""}
                           </p>
                         </div>
                         <button
@@ -466,6 +497,74 @@ export default function AssistantPage() {
                           <Download className="w-3.5 h-3.5" /> Download .md
                         </button>
                       </div>
+                      {doc.agentTrace && (
+                        <details className="mb-5 rounded-xl bg-white/[0.03] border border-white/[0.08] p-4">
+                          <summary className="cursor-pointer flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-zinc-200 select-none">
+                            <span className="flex items-center gap-2">
+                              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                              Grounded RAG Evidence &amp; Self-Critique Trace
+                            </span>
+                            <span className="flex flex-wrap items-center gap-2 text-[10px]">
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/25 text-emerald-300">
+                                Faithfulness {Math.round(doc.agentTrace.finalFaithfulness * 100)}%
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/25 text-sky-300">
+                                ATS {doc.agentTrace.draft1AtsScore} → {doc.agentTrace.finalAtsScore}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-300">
+                                Revisions: {doc.agentTrace.revisionsRun} • Stripped:{" "}
+                                {doc.agentTrace.unsupportedClaimsFound.length -
+                                  doc.agentTrace.unsupportedClaimsRemaining.length}
+                              </span>
+                            </span>
+                          </summary>
+                          <div className="mt-4 space-y-4 pt-3 border-t border-white/[0.06]">
+                            {doc.agentTrace.retrievedChunks.length > 0 && (
+                              <div>
+                                <div className="text-[10px] font-mono uppercase text-zinc-400 mb-2">
+                                  Retrieved Profile Chunks (pgvector RAG)
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                  {doc.agentTrace.retrievedChunks.map((ch) => (
+                                    <div
+                                      key={ch.sourceId}
+                                      className="p-2.5 rounded-lg bg-black/40 border border-white/[0.06] text-[11px]"
+                                    >
+                                      <div className="flex items-center justify-between gap-2 font-mono mb-1">
+                                        <span className="text-indigo-300 font-semibold">
+                                          [{ch.sourceId}] {ch.title}
+                                        </span>
+                                        <span className="text-zinc-500">
+                                          sim {Math.round(ch.similarity * 100)}%
+                                        </span>
+                                      </div>
+                                      <p className="text-zinc-400 line-clamp-2">{ch.snippet}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                            <div>
+                              <div className="text-[10px] font-mono uppercase text-zinc-400 mb-2">
+                                Agent State Execution Timeline
+                              </div>
+                              <div className="space-y-1.5">
+                                {doc.agentTrace.steps.map((st, idx) => (
+                                  <div
+                                    key={`${st.step}-${idx}`}
+                                    className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono px-2.5 py-1.5 rounded-lg bg-black/30 border border-white/[0.05]"
+                                  >
+                                    <span className="text-zinc-200">
+                                      <span className="text-emerald-400">{st.step}</span> — {st.summary}
+                                    </span>
+                                    <span className="text-zinc-500">{st.latencyMs}ms</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </details>
+                      )}
                       <pre
                         data-lenis-prevent
                         className="whitespace-pre-wrap text-xs sm:text-sm font-sans text-zinc-200 leading-relaxed max-h-[650px] overflow-y-auto pr-2"

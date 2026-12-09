@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -13,6 +13,7 @@ from app.assistant.assistant_service import (
     generate_tailored_resume,
     list_generated_documents,
 )
+from app.assistant.tailoring_agent import run_grounded_tailoring_agent
 from app.auth.session import UserContext, get_current_user_context
 from app.discovery.service import map_internship_row
 from app.profile.profile_service import get_or_create_profile
@@ -33,6 +34,12 @@ class CritiqueBody(BaseModel):
     internshipId: str = Field(min_length=1)
     resumeMd: str = ""
     coverLetterMd: str = ""
+
+
+class AgentTailorBody(BaseModel):
+    internshipId: str = Field(min_length=1)
+    docType: Literal["cv", "cover_letter"] = "cv"
+    maxRevisions: int = Field(default=1, ge=0, le=2)
 
 
 async def _load_profile_and_internship(ctx: UserContext, internship_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -122,5 +129,25 @@ async def run_critique(
         resume_md=body.resumeMd or str(profile.get("resumeRawText") or ""),
         cover_letter_md=body.coverLetterMd,
         access_token=ctx.access_token,
+    )
+    return {"document": doc}
+
+
+@router.post("/agent-tailor")
+async def run_agent_tailor(
+    body: AgentTailorBody,
+    ctx: UserContext = Depends(get_current_user_context),
+) -> dict[str, Any]:
+    profile, internship = await _load_profile_and_internship(ctx, body.internshipId)
+    doc = await run_grounded_tailoring_agent(
+        user_id=ctx.user.id,
+        user_name=ctx.user.name,
+        user_email=ctx.user.email,
+        profile=profile,
+        internship=internship,
+        doc_type=body.docType,
+        max_revisions=body.maxRevisions,
+        access_token=ctx.access_token,
+        use_llm=True,
     )
     return {"document": doc}

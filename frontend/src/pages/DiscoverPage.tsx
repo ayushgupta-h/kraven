@@ -62,6 +62,13 @@ interface DiscoveredItem {
   guardVerdict: string;
   contactEmail: string;
   applicationStatus: string | null;
+  retrieval?: {
+    ftsScore: number;
+    vectorSimilarity: number;
+    rrfScore: number;
+    rerankScore: number;
+    provider: string;
+  } | null;
   match: {
     overallScore: number;
     fitBand: string;
@@ -110,12 +117,20 @@ export default function DiscoverPage() {
 
   const [unfilteredTotal, setUnfilteredTotal] = useState(0);
   const [availableCities, setAvailableCities] = useState<string[]>([]);
+  const [searchMeta, setSearchMeta] = useState<{
+    mode: string;
+    reranker: string;
+    embeddedCount: number;
+    totalCount: number;
+  } | null>(null);
   const [filterError, setFilterError] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [exportingXlsx, setExportingXlsx] = useState(false);
   const [bulkBanner, setBulkBanner] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const [q, setQ] = useState("");
+  const [searchMode, setSearchMode] = useState<"keyword" | "hybrid">("hybrid");
+  const [useProfileRank, setUseProfileRank] = useState(false);
   const [fDomain, setFDomain] = useState("");
   const [fRegion, setFRegion] = useState("");
   const [fCity, setFCity] = useState("");
@@ -139,6 +154,9 @@ export default function DiscoverPage() {
     const params = new URLSearchParams();
     params.set("type", mode);
     if (q) params.set("q", q);
+    params.set("searchMode", searchMode);
+    params.set("rerank", "true");
+    if (useProfileRank) params.set("useProfile", "true");
     if (fDomain) params.set("domain", fDomain);
     if (fRegion) params.set("region", fRegion);
     if (fCity) params.set("city", fCity);
@@ -172,6 +190,7 @@ export default function DiscoverPage() {
       setItems(data.internships || []);
       setUnfilteredTotal(data.unfilteredTotal ?? (data.internships || []).length);
       setAvailableCities(data.availableCities || []);
+      setSearchMeta(data.searchMeta || null);
       setLoading(false);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -180,6 +199,8 @@ export default function DiscoverPage() {
     }
   }, [
     q,
+    searchMode,
+    useProfileRank,
     fDomain,
     fRegion,
     fCity,
@@ -199,6 +220,7 @@ export default function DiscoverPage() {
 
   const hasActiveFilters = Boolean(
     q ||
+      useProfileRank ||
       fDomain ||
       fRegion ||
       fCity ||
@@ -215,6 +237,7 @@ export default function DiscoverPage() {
 
   const resetFilters = () => {
     setQ("");
+    setUseProfileRank(false);
     setFDomain("");
     setFRegion("");
     setFCity("");
@@ -635,6 +658,17 @@ export default function DiscoverPage() {
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-zinc-400" /> Sweep Expired
                 </button>
+                <button
+                  type="button"
+                  onClick={() => void startJob("/api/internships/backfill-embeddings", {})}
+                  className="btn-secondary px-4 py-2.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-sky-400" />
+                  Index Vectors
+                  {searchMeta
+                    ? ` (${searchMeta.embeddedCount}/${searchMeta.totalCount})`
+                    : ""}
+                </button>
               </div>
             </div>
           </div>
@@ -682,6 +716,40 @@ export default function DiscoverPage() {
               of {unfilteredTotal || items.length} results)
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = searchMode === "hybrid" ? "keyword" : "hybrid";
+                  setSearchMode(next);
+                  if (next === "hybrid" && (q || useProfileRank)) setFSort("relevance");
+                }}
+                className={`text-[11px] font-mono px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 ${
+                  searchMode === "hybrid"
+                    ? "bg-[#2055FF]/20 border-[#3B82F6]/60 text-blue-200"
+                    : "border-white/15 bg-white/[0.03] text-zinc-400 hover:text-white"
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {searchMode === "hybrid" ? "pgvector Hybrid + Rerank: ON" : "Keyword Mode"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !useProfileRank;
+                  setUseProfileRank(next);
+                  if (next) {
+                    setSearchMode("hybrid");
+                    setFSort("relevance");
+                  }
+                }}
+                className={`text-[11px] font-mono px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 ${
+                  useProfileRank
+                    ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-200"
+                    : "border-white/15 bg-white/[0.03] text-zinc-400 hover:text-white"
+                }`}
+              >
+                Match My Profile (Vector)
+              </button>
               <button
                 type="button"
                 disabled={filteredItems.length === 0 || bulkSaving}
@@ -834,6 +902,7 @@ export default function DiscoverPage() {
               className="glass-input py-2 text-xs bg-[#121216]"
             >
               <option value="score">Sort: Best Fit Score</option>
+              <option value="relevance">Sort: Hybrid Rerank Score</option>
               <option value="newest">Sort: Newly Discovered</option>
               <option value="deadline">Sort: Earliest Deadline</option>
               <option value="stipend">
@@ -959,6 +1028,17 @@ export default function DiscoverPage() {
                       {item.guardVerdict === "warning" && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/25 text-[10px] font-mono text-amber-300">
                           <ShieldAlert className="w-3 h-3" /> Sanitized
+                        </span>
+                      )}
+                      {item.retrieval && (
+                        <span
+                          title={`Vector: ${Math.round(item.retrieval.vectorSimilarity * 100)}% • RRF: ${item.retrieval.rrfScore.toFixed(4)} • Reranker: ${item.retrieval.provider}`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono text-sky-200"
+                        >
+                          Rerank {Math.round(item.retrieval.rerankScore * 100)}%
+                          {item.retrieval.vectorSimilarity > 0
+                            ? ` • Vec ${Math.round(item.retrieval.vectorSimilarity * 100)}%`
+                            : ""}
                         </span>
                       )}
                       {!item.isAcceptingApplications && (

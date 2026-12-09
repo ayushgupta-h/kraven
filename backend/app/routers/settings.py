@@ -23,17 +23,21 @@ class UpdateSettingsBody(BaseModel):
     openrouterKey: str | None = None
     geminiKey: str | None = None
     firecrawlKey: str | None = None
+    rerankerProvider: str | None = None
+    rerankerKey: str | None = None
 
 
 def _settings_payload(creds: Any) -> dict[str, Any]:
     return {
         "order": creds.order,
         "models": creds.models,
+        "rerankerProvider": creds.rerankerProvider,
         "configured": {
             "groq": bool(creds.keys.get("groq")),
             "openrouter": bool(creds.keys.get("openrouter")),
             "gemini": bool(creds.keys.get("gemini")),
             "firecrawl": bool(creds.firecrawlKey),
+            "reranker": bool(creds.rerankerKey),
         },
     }
 
@@ -97,6 +101,14 @@ async def put_settings(
                 "encrypted_gemini_key": resolve_enc(body.geminiKey, existing.get("encrypted_gemini_key") or ""),
                 "encrypted_firecrawl_key": resolve_enc(
                     body.firecrawlKey, existing.get("encrypted_firecrawl_key") or ""
+                ),
+                "reranker_provider": (
+                    body.rerankerProvider.strip().lower()
+                    if body.rerankerProvider
+                    else (existing.get("reranker_provider") or "auto")
+                ),
+                "encrypted_reranker_key": resolve_enc(
+                    body.rerankerKey, existing.get("encrypted_reranker_key") or ""
                 ),
                 "updated_at": now,
             },

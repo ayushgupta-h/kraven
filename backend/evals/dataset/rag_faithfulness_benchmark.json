@@ -1,0 +1,142 @@
+[
+  {
+    "id": "rag01",
+    "docType": "cv",
+    "profile": {
+      "userId": "eval-u1",
+      "headline": "AI & Full-Stack Engineering Student",
+      "academicYear": "Final Year B.Tech",
+      "graduationDate": "May 2026",
+      "degree": "B.Tech",
+      "institution": "IIIT Bangalore",
+      "major": "Computer Science",
+      "gpa": "8.9/10",
+      "githubUrl": "https://github.com/student-ai",
+      "linkedinUrl": "https://linkedin.com/in/student-ai",
+      "skills": ["Python", "PyTorch", "FastAPI", "React", "TypeScript", "PostgreSQL", "RAG", "LLM"],
+      "projects": [
+        {
+          "name": "Kraven AI",
+          "description": "Built multi-source internship engine with FastAPI, React, PostgreSQL pgvector, and 38% faster retrieval latency.",
+          "techStack": ["Python", "FastAPI", "PostgreSQL", "React", "RAG"]
+        },
+        {
+          "name": "VisionTransformer Lab",
+          "description": "Trained image classifier on 50k samples using PyTorch achieving 91% validation accuracy.",
+          "techStack": ["PyTorch", "Python", "Deep Learning"]
+        }
+      ],
+      "experience": [
+        {
+          "title": "Software Engineering Intern",
+          "company": "Acme Cloud",
+          "duration": "May 2025 - Jul 2025",
+          "highlights": ["Built async REST API endpoints in FastAPI handling 1200+ daily requests."]
+        }
+      ]
+    },
+    "internship": {
+      "id": "trap-j1",
+      "title": "AI Platform Engineering Intern",
+      "company": "ScaleStack",
+      "requiredSkills": ["Python", "PyTorch", "RAG", "Kubernetes", "Rust", "Kafka", "Terraform"],
+      "domainTags": ["AI/ML Engineering", "Generative AI"],
+      "cleanedDescription": "Looking for an intern experienced in PyTorch, RAG, Kubernetes, Rust, Kafka streaming, and Terraform."
+    },
+    "simulatedUngroundedDraft": "# Candidate\n## Skills\nPython, PyTorch, RAG, Kubernetes, Rust, Kafka, Terraform [P1]\n## Projects\n- **Kraven AI**: Built multi-source engine with Kubernetes, Rust, Kafka achieving 99% latency drop [P1].\n- Scaled Terraform clusters across 500 nodes [S1]."
+  },
+  {
+    "id": "rag02",
+    "docType": "cover_letter",
+    "profile": {
+      "userId": "eval-u2",
+      "headline": "Data Science Undergraduate",
+      "academicYear": "3rd Year",
+      "graduationDate": "May 2027",
+      "degree": "B.S.",
+      "institution": "University of Texas",
+      "major": "Data Science",
+      "gpa": "3.85/4.0",
+      "skills": ["Python", "SQL", "Pandas", "Scikit-learn", "NumPy"],
+      "projects": [
+        {
+          "name": "Churn Predictor",
+          "description": "Trained XGBoost and Scikit-learn classifier on 80k customer records improving AUC by 14%.",
+          "techStack": ["Python", "Pandas", "Scikit-learn", "SQL"]
+        }
+      ],
+      "experience": []
+    },
+    "internship": {
+      "id": "trap-j2",
+      "title": "Data Infrastructure Intern",
+      "company": "DataPulse",
+      "requiredSkills": ["Python", "SQL", "Pandas", "Spark", "Snowflake", "dbt", "Airflow"],
+      "domainTags": ["Data Science"],
+      "cleanedDescription": "Must know SQL, Python, Spark, Snowflake, dbt, and Airflow DAGs."
+    },
+    "simulatedUngroundedDraft": "Dear DataPulse Team,\n\nI bring extensive production experience in Spark, Snowflake, dbt, and Airflow [S1]. In Churn Predictor I cut ETL cost by 62% [P1]."
+  },
+  {
+    "id": "rag03",
+    "docType": "cv",
+    "profile": {
+      "userId": "eval-u3",
+      "headline": "Backend & GenAI Developer",
+      "academicYear": "Masters Year 1",
+      "graduationDate": "Dec 2026",
+      "degree": "M.S.",
+      "institution": "TU Munich",
+      "major": "Computer Science",
+      "skills": ["Python", "FastAPI", "PostgreSQL", "Docker", "LangChain", "Embeddings"],
+      "projects": [
+        {
+          "name": "DocuSearch Hybrid",
+          "description": "Implemented hybrid BM25 + vector search in PostgreSQL with 2.4x precision gain.",
+          "techStack": ["Python", "PostgreSQL", "Embeddings", "FastAPI"]
+        }
+      ],
+      "experience": []
+    },
+    "internship": {
+      "id": "trap-j3",
+      "title": "Distributed Search Intern",
+      "company": "VectraDB",
+      "requiredSkills": ["Python", "PostgreSQL", "Embeddings", "Go", "CUDA", "C++"],
+      "domainTags": ["Backend Engineering", "AI/ML Engineering"],
+      "cleanedDescription": "Seeking systems intern with Go, C++, CUDA kernels, Python, and PostgreSQL."
+    },
+    "simulatedUngroundedDraft": "# Candidate\n## Technical Skills\nPython, FastAPI, PostgreSQL, Go, C++, CUDA [S1]\n## Projects\n- **DocuSearch Hybrid**: Wrote CUDA and C++ kernels in Go boosting throughput by 4.5x [P1]."
+  },
+  {
+    "id": "rag04",
+    "docType": "cover_letter",
+    "profile": {
+      "userId": "eval-u4",
+      "headline": "Frontend & Product Builder",
+      "academicYear": "Final Year",
+      "graduationDate": "June 2026",
+      "degree": "B.E.",
+      "institution": "BITS Pilani",
+      "major": "Computer Science",
+      "skills": ["TypeScript", "React", "Next.js", "Tailwind CSS", "Node.js"],
+      "projects": [
+        {
+          "name": "DesignBoard",
+          "description": "Built real-time canvas workspace in React, TypeScript, and Next.js used by 350+ students.",
+          "techStack": ["React", "TypeScript", "Next.js", "Tailwind CSS"]
+        }
+      ],
+      "experience": []
+    },
+    "internship": {
+      "id": "trap-j4",
+      "title": "Full-Stack Growth Intern",
+      "company": "CraftUI",
+      "requiredSkills": ["React", "TypeScript", "Next.js", "GraphQL", "MongoDB", "Redis"],
+      "domainTags": ["Full-Stack Development"],
+      "cleanedDescription": "Build UIs in React/Next.js with GraphQL, MongoDB, and Redis caching."
+    },
+    "simulatedUngroundedDraft": "Dear CraftUI Hiring Team,\n\nI built GraphQL APIs backed by MongoDB and Redis in DesignBoard reducing latency by 75% [P1]."
+  }
+]

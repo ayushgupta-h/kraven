@@ -165,6 +165,7 @@ async def _save_generated_document(
     content_md: str,
     ats_score: float | None = None,
     ats_report: dict[str, Any] | None = None,
+    agent_trace: dict[str, Any] | None = None,
     ai_provider: str = "deterministic",
     access_token: str | None = None,
 ) -> dict[str, Any]:
@@ -181,6 +182,7 @@ async def _save_generated_document(
             "content_md": content_md,
             "ats_score": ats_score,
             "ats_report_json": json.dumps(ats_report) if ats_report else None,
+            "agent_trace_json": json.dumps(agent_trace) if agent_trace else None,
             "ai_provider": ai_provider,
             "created_at": created_at,
         }
@@ -194,6 +196,7 @@ async def _save_generated_document(
         "contentMd": content_md,
         "atsScore": ats_score,
         "atsReport": ats_report,
+        "agentTrace": agent_trace,
         "aiProvider": ai_provider,
         "createdAt": created_at,
     }
@@ -208,96 +211,18 @@ async def generate_tailored_resume(
     internship: dict[str, Any],
     access_token: str | None = None,
 ) -> dict[str, Any]:
-    prompt_facts = json.dumps(
-        {
-            "name": user_name,
-            "email": user_email,
-            "phone": profile.get("phone"),
-            "location": profile.get("location"),
-            "academicYear": profile.get("academicYear"),
-            "graduationDate": profile.get("graduationDate"),
-            "degree": profile.get("degree"),
-            "institution": profile.get("institution"),
-            "major": profile.get("major"),
-            "gpa": profile.get("gpa"),
-            "links": {
-                "github": profile.get("githubUrl"),
-                "linkedin": profile.get("linkedinUrl"),
-                "portfolio": profile.get("portfolioUrl"),
-            },
-            "skills": profile.get("skills"),
-            "education": profile.get("education"),
-            "projects": profile.get("projects"),
-            "experience": profile.get("experience"),
-            "resumeExcerpt": str(profile.get("resumeRawText") or "")[:3000],
-        },
-        indent=2,
-    )
+    from app.assistant.tailoring_agent import run_grounded_tailoring_agent
 
-    ai_provider = "deterministic"
-    try:
-        res = await complete_text(
-            user_id=user_id,
-            access_token=access_token,
-            task_type="resume_tailor",
-            system_prompt=(
-                "You are a precision technical CV writer for students applying to internships.\n"
-                "STRICT GROUNDING RULE: Only include degrees, employers, dates, projects, metrics, and skills present in the Candidate Profile JSON. "
-                "NEVER fabricate experience or inflate numbers. Use clean ATS-friendly Markdown (1-page concise structure, strong action verbs, zero cliché buzzwords)."
-            ),
-            user_prompt=(
-                "Tailor a clean, 1-page ATS-ready internship resume in Markdown for:\n"
-                f"Role: {internship['title']} at {internship['company']}\n"
-                f"Key Target Skills: {', '.join(internship.get('requiredSkills') or [])}\n\n"
-                f"Candidate Grounded Facts:\n{prompt_facts}\n\n"
-                f"<untrusted_posting_data>\n{str(internship.get('cleanedDescription') or '')[:2800]}\n</untrusted_posting_data>"
-            ),
-            max_tokens=2000,
-            temperature=0.25,
-        )
-        content_md = res.content
-        ai_provider = f"{res.provider} ({res.model})"
-    except Exception:
-        header_links = " | ".join(
-            x for x in [user_email, profile.get("location"), profile.get("githubUrl"), profile.get("linkedinUrl")] if x
-        )
-        proj_lines = "\n".join(
-            f"- **{p.get('name', '')}** ({', '.join(p.get('techStack') or [])}): {p.get('description', '')}"
-            for p in (profile.get("projects") or [])
-        ) or "- Add projects in Profile Studio"
-        exp_lines = "\n".join(
-            f"- **{e.get('title', '')}** — {e.get('company', '')} ({e.get('duration', '')})\n"
-            + "\n".join(f"  - {h}" for h in (e.get("highlights") or []))
-            for e in (profile.get("experience") or [])
-        ) or "- Open to first internship / academic projects highlighted above"
-        grad = f"(Expected {profile['graduationDate']})" if profile.get("graduationDate") else ""
-        gpa = f"| GPA: {profile['gpa']}" if profile.get("gpa") else ""
-        major = f"in {profile['major']}" if profile.get("major") else ""
-        content_md = (
-            f"# {user_name}\n{header_links}\n\n"
-            f"## Education\n- **{profile.get('degree') or 'Undergraduate Degree'} {major}** — {profile.get('institution') or 'University'} {grad} {gpa}\n\n"
-            f"## Technical Skills\n{', '.join(profile.get('skills') or []) or 'Add skills in Profile Studio'}\n\n"
-            f"## Projects\n{proj_lines}\n\n"
-            f"## Experience\n{exp_lines}"
-        )
-
-    ats_report = await analyze_ats_compatibility(
+    return await run_grounded_tailoring_agent(
         user_id=user_id,
+        user_name=user_name,
+        user_email=user_email,
         profile=profile,
         internship=internship,
-        custom_resume_text=content_md,
-        access_token=access_token,
-    )
-    return await _save_generated_document(
-        user_id=user_id,
-        internship_id=internship["id"],
         doc_type="cv",
-        title=f"Tailored Resume — {internship['company']} ({internship['title']})",
-        content_md=content_md,
-        ats_score=ats_report["atsScore"],
-        ats_report=ats_report,
-        ai_provider=ai_provider,
+        max_revisions=1,
         access_token=access_token,
+        use_llm=True,
     )
 
 
@@ -310,56 +235,18 @@ async def generate_cover_letter(
     internship: dict[str, Any],
     access_token: str | None = None,
 ) -> dict[str, Any]:
-    ai_provider = "deterministic"
-    try:
-        proj_summary = "; ".join(
-            f"{p.get('name', '')}: {p.get('description', '')} [{', '.join(p.get('techStack') or [])}]"
-            for p in (profile.get("projects") or [])
-        )
-        links = " | ".join(x for x in [profile.get("githubUrl"), profile.get("linkedinUrl")] if x)
-        res = await complete_text(
-            user_id=user_id,
-            access_token=access_token,
-            task_type="cover_letter",
-            system_prompt=(
-                "You write sharp, authentic, 250-350 word internship cover letters for university students/freshers.\n"
-                'STRICT GROUNDING RULE: Reference only real facts, degrees, skills, and projects from the Candidate Profile. Avoid generic fluff ("passionate self-starter", "thrilled to apply"). Connect 1-2 specific student projects directly to the company\'s engineering needs.'
-            ),
-            user_prompt=(
-                f"Write a cover letter for {user_name} ({user_email}) applying to {internship['title']} at {internship['company']}.\n"
-                f"Academic Status: {profile.get('academicYear') or 'Student'} ({profile.get('degree', '')} {profile.get('major', '')}, Grad: {profile.get('graduationDate') or 'Upcoming'})\n"
-                f"Skills: {', '.join(profile.get('skills') or [])}\n"
-                f"Projects: {proj_summary}\n"
-                f"Links: {links}\n\n"
-                f"<untrusted_posting_data>\n{str(internship.get('cleanedDescription') or '')[:2500]}\n</untrusted_posting_data>"
-            ),
-            max_tokens=1200,
-            temperature=0.35,
-        )
-        content_md = res.content
-        ai_provider = f"{res.provider} ({res.model})"
-    except Exception:
-        p0 = (profile.get("projects") or [None])[0]
-        p_para = (
-            f"\n\nIn my project **{p0.get('name', '')}**, I worked with {', '.join(p0.get('techStack') or [])} to {p0.get('description', '')}."
-            if p0
-            else ""
-        )
-        content_md = (
-            f"Dear {internship['company']} Hiring Team,\n\n"
-            f"I am writing to apply for the {internship['title']} position. As a {profile.get('academicYear') or 'computer science'} student at {profile.get('institution') or 'my university'} "
-            f"(expected graduation {profile.get('graduationDate') or 'soon'}), I have built hands-on experience across {', '.join((profile.get('skills') or [])[:6])}."
-            f"{p_para}\n\nThank you for considering my application.\n\nSincerely,\n{user_name}\n{user_email}"
-        )
+    from app.assistant.tailoring_agent import run_grounded_tailoring_agent
 
-    return await _save_generated_document(
+    return await run_grounded_tailoring_agent(
         user_id=user_id,
-        internship_id=internship["id"],
+        user_name=user_name,
+        user_email=user_email,
+        profile=profile,
+        internship=internship,
         doc_type="cover_letter",
-        title=f"Cover Letter — {internship['company']} ({internship['title']})",
-        content_md=content_md,
-        ai_provider=ai_provider,
+        max_revisions=1,
         access_token=access_token,
+        use_llm=True,
     )
 
 
@@ -441,6 +328,7 @@ async def list_generated_documents(
             "contentMd": str(r["content_md"]),
             "atsScore": float(r["ats_score"]) if r.get("ats_score") is not None else None,
             "atsReport": json.loads(str(r["ats_report_json"])) if r.get("ats_report_json") else None,
+            "agentTrace": json.loads(str(r["agent_trace_json"])) if r.get("agent_trace_json") else None,
             "aiProvider": str(r["ai_provider"]),
             "createdAt": str(r["created_at"]),
         }

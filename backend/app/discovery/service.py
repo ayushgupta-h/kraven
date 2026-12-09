@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from app.ai.embeddings import embed_and_store_internships
 from app.ai.orchestrator import get_effective_credentials
 from app.db.client import get_db_client
 from app.discovery.ats_boards import (
@@ -172,6 +173,11 @@ async def ingest_raw_internships(
             .upsert(chunk, on_conflict="user_id,canonical_key", ignore_duplicates=True)
             .execute()
         )
+
+    try:
+        await embed_and_store_internships(user_id, rows_to_insert, access_token=access_token)
+    except Exception:
+        pass
 
     return {
         "totalFound": len(raw_list),

@@ -1,0 +1,56 @@
+{
+  "mode": "offline",
+  "generatedAt": "2026-12-09T07:35:11.708015Z",
+  "retrieval": {
+    "numQueries": 18,
+    "corpusSize": 30,
+    "embedProvider": "local-semantic-hash-768",
+    "rerankerProvider": "cross-feature-reranker",
+    "systems": {
+      "keyword_baseline": {
+        "ndcg5": 0.9069,
+        "ndcg10": 0.914,
+        "mrr": 0.9722,
+        "recall10": 0.8991,
+        "avgLatencyMs": 0.1
+      },
+      "hybrid_pgvector_rrf": {
+        "ndcg5": 0.9208,
+        "ndcg10": 0.9475,
+        "mrr": 1.0,
+        "recall10": 0.9676,
+        "avgLatencyMs": 6.77
+      },
+      "hybrid_cross_rerank": {
+        "ndcg5": 0.9333,
+        "ndcg10": 0.9521,
+        "mrr": 1.0,
+        "recall10": 0.9676,
+        "avgLatencyMs": 14.86
+      }
+    }
+  },
+  "extraction": {
+    "numCases": 12,
+    "skillPrecision": 0.9375,
+    "skillRecall": 1.0,
+    "skillMacroF1": 0.9638,
+    "domainMacroF1": 0.8611,
+    "eligibilityGateAccuracy": 1.0
+  },
+  "ragFaithfulness": {
+    "numCases": 4,
+    "ungroundedNaive": {
+      "avgFaithfulness": 0.035,
+      "hallucinationRatePct": 100.0
+    },
+    "groundedAgent": {
+      "avgDraft1TrapFaithfulness": 0.035,
+      "avgFinalFaithfulness": 1.0,
+      "hallucinationRatePct": 0.0,
+      "avgCitationCoverage": 0.75,
+      "avgAtsScore": 53.0,
+      "unsupportedClaimsStripped": 19
+    }
+  }
+}

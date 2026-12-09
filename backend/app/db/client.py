@@ -37,6 +37,7 @@ _TABLES = (
     "kraven_interview_sessions",
     "kraven_skill_gap_snapshots",
     "kraven_ai_call_logs",
+    "kraven_profile_chunks",
 )
 
 _DEFAULTS: dict[str, dict[str, Any]] = {
@@ -49,6 +50,8 @@ _DEFAULTS: dict[str, dict[str, Any]] = {
         "groq_model": "qwen/qwen3.8-27b",
         "openrouter_model": "nvidia/nemotron-3.5-lightning:free",
         "gemini_model": "gemini-2.5-flash",
+        "reranker_provider": "auto",
+        "encrypted_reranker_key": "",
     },
     "kraven_profiles": {
         "headline": "",
@@ -103,6 +106,7 @@ _DEFAULTS: dict[str, dict[str, Any]] = {
         "guard_flags_json": "[]",
         "cleaned_description": "",
         "contact_email": "",
+        "embedding": None,
     },
     "kraven_discovery_runs": {
         "opportunity_type": "internship",
@@ -151,7 +155,19 @@ _DEFAULTS: dict[str, dict[str, Any]] = {
         "follow_up_count": 0,
     },
     "kraven_application_events": {"details": ""},
-    "kraven_generated_documents": {"ats_score": None, "ats_report_json": None, "ai_provider": "deterministic"},
+    "kraven_generated_documents": {
+        "ats_score": None,
+        "ats_report_json": None,
+        "agent_trace_json": None,
+        "ai_provider": "deterministic",
+    },
+    "kraven_profile_chunks": {
+        "source_id": "",
+        "chunk_type": "project",
+        "title": "",
+        "content": "",
+        "embedding": None,
+    },
     "kraven_interview_sessions": {
         "difficulty": "Technical",
         "questions_json": "[]",
@@ -523,6 +539,34 @@ class SupabasePostgrestQuery:
         return data
 
 
+def _parse_mem_vec(raw: Any) -> list[float] | None:
+    if isinstance(raw, list):
+        try:
+            return [float(x) for x in raw]
+        except Exception:
+            return None
+    if isinstance(raw, str) and raw.strip().startswith("["):
+        inner = raw.strip()[1:-1].strip()
+        if not inner:
+            return []
+        try:
+            return [float(x) for x in inner.split(",")]
+        except Exception:
+            return None
+    return None
+
+
+def _mem_cosine(a: list[float] | None, b: list[float] | None) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    na = sum(x * x for x in a) ** 0.5
+    nb = sum(y * y for y in b) ** 0.5
+    if na * nb <= 1e-12:
+        return 0.0
+    return max(-1.0, min(1.0, dot / (na * nb)))
+
+
 class KravenDbClient:
     def __init__(self, access_token: str | None = None) -> None:
         self._access_token = access_token
@@ -536,6 +580,114 @@ class KravenDbClient:
         if self._in_memory:
             return InMemoryQuery(name)
         return SupabasePostgrestQuery(name, self._url, self._key, self._access_token)
+
+    async def rpc(self, fn_name: str, params: dict[str, Any] | None = None) -> Any:
+        payload = params or {}
+        if not self._in_memory:
+            endpoint = f"{self._url}/rest/v1/rpc/{fn_name}"
+            headers: dict[str, str] = {
+                "apikey": self._key,
+                "Content-Type": "application/json",
+            }
+            if self._access_token:
+                headers["Authorization"] = f"Bearer {self._access_token}"
+            res: httpx.Response | None = None
+            for attempt in range(2):
+                client = _get_shared_http_client()
+                try:
+                    res = await client.post(endpoint, headers=headers, json=payload)
+                    break
+                except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RemoteProtocolError):
+                    if attempt == 1:
+                        raise
+                    await asyncio.sleep(0.4)
+            assert res is not None
+            if res.status_code >= 400:
+                raise RuntimeError(f"Database RPC error ({res.status_code}): {res.text[:300]}")
+            return res.json() if res.content else []
+
+        if fn_name == "match_kraven_internships_hybrid":
+            q_text = str(payload.get("query_text") or "").strip().lower()
+            q_terms = [t for t in q_text.replace(",", " ").split() if len(t) >= 2]
+            q_vec = _parse_mem_vec(payload.get("query_embedding"))
+            filter_type = payload.get("filter_type")
+            match_count = int(payload.get("match_count") or 30)
+            rrf_k = int(payload.get("rrf_k") or 60)
+
+            rows = _store.get("kraven_internships", [])
+            eligible = [r for r in rows if not filter_type or r.get("opportunity_type") == filter_type]
+
+            fts_scored: list[tuple[str, float]] = []
+            sem_scored: list[tuple[str, float]] = []
+            for r in eligible:
+                rid = str(r.get("id") or "")
+                hay = " ".join(
+                    [
+                        str(r.get("title") or ""),
+                        str(r.get("company") or ""),
+                        str(r.get("location") or ""),
+                        str(r.get("required_skills_json") or ""),
+                        str(r.get("cleaned_description") or "")[:4000],
+                    ]
+                ).lower()
+                if q_terms:
+                    tf = sum(hay.count(term) for term in q_terms)
+                    cov = sum(1 for term in q_terms if term in hay) / len(q_terms)
+                    fts_val = cov + 0.1 * min(10, tf)
+                    if cov > 0:
+                        fts_scored.append((rid, fts_val))
+                vec = _parse_mem_vec(r.get("embedding"))
+                if q_vec and vec:
+                    sem_scored.append((rid, _mem_cosine(vec, q_vec)))
+
+            fts_scored.sort(key=lambda x: x[1], reverse=True)
+            sem_scored.sort(key=lambda x: x[1], reverse=True)
+            fts_rank = {rid: (idx + 1, score) for idx, (rid, score) in enumerate(fts_scored)}
+            sem_rank = {rid: (idx + 1, score) for idx, (rid, score) in enumerate(sem_scored)}
+
+            combined: list[dict[str, Any]] = []
+            for rid in set(fts_rank) | set(sem_rank):
+                f_entry = fts_rank.get(rid)
+                s_entry = sem_rank.get(rid)
+                rrf = (1.0 / (rrf_k + f_entry[0]) if f_entry else 0.0) + (
+                    1.0 / (rrf_k + s_entry[0]) if s_entry else 0.0
+                )
+                combined.append(
+                    {
+                        "id": rid,
+                        "fts_score": float(f_entry[1]) if f_entry else 0.0,
+                        "vector_similarity": float(s_entry[1]) if s_entry else 0.0,
+                        "rrf_score": float(rrf),
+                    }
+                )
+            combined.sort(
+                key=lambda x: (x["rrf_score"], x["vector_similarity"], x["fts_score"]),
+                reverse=True,
+            )
+            return combined[:match_count]
+
+        if fn_name == "match_kraven_profile_chunks":
+            q_vec = _parse_mem_vec(payload.get("query_embedding"))
+            match_count = int(payload.get("match_count") or 6)
+            rows = _store.get("kraven_profile_chunks", [])
+            scored: list[dict[str, Any]] = []
+            for r in rows:
+                vec = _parse_mem_vec(r.get("embedding"))
+                sim = _mem_cosine(vec, q_vec) if (q_vec and vec) else 0.0
+                scored.append(
+                    {
+                        "id": r.get("id"),
+                        "source_id": r.get("source_id"),
+                        "chunk_type": r.get("chunk_type"),
+                        "title": r.get("title"),
+                        "content": r.get("content"),
+                        "similarity": float(sim),
+                    }
+                )
+            scored.sort(key=lambda x: x["similarity"], reverse=True)
+            return scored[:match_count]
+
+        raise RuntimeError(f"Unsupported in-memory RPC: {fn_name}")
 
 
 def get_db_client(access_token: str | None = None) -> KravenDbClient:

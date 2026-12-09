@@ -1,0 +1,134 @@
+[
+  {
+    "id": "ext01",
+    "raw": {
+      "title": "Generative AI Engineering Intern",
+      "company": "Anthropic",
+      "location": "Bengaluru, India",
+      "description": "Build RAG pipelines with Python, PyTorch, LangChain, and PostgreSQL pgvector. Open to CS students graduating in 2027."
+    },
+    "profile": {"skills": ["Python", "PyTorch", "PostgreSQL"], "workAuthorization": {"India": "Citizen"}},
+    "expected": {"skills": ["Python", "PyTorch", "LangChain", "PostgreSQL"], "domains": ["Generative AI"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext02",
+    "raw": {
+      "title": "Data Science & Analytics Intern",
+      "company": "Stripe",
+      "location": "San Francisco, CA",
+      "description": "Use Python, SQL, Pandas, and Scikit-learn for experimentation. Must be a US citizen; unable to sponsor visas."
+    },
+    "profile": {"skills": ["Python", "SQL", "Pandas"], "workAuthorization": {"India": "Citizen", "USA": "Requires Sponsorship"}},
+    "expected": {"skills": ["Python", "SQL", "Pandas", "Scikit-learn"], "domains": ["Data Science"], "eligibilityGate": "FAIL"}
+  },
+  {
+    "id": "ext03",
+    "raw": {
+      "title": "Full-Stack Developer Intern",
+      "company": "Linear",
+      "location": "Remote",
+      "description": "Work across React, TypeScript, Next.js, Tailwind CSS, and FastAPI services. Remote worldwide."
+    },
+    "profile": {"skills": ["React", "TypeScript", "FastAPI"], "workAuthorization": {}},
+    "expected": {"skills": ["React", "TypeScript", "Next.js", "Tailwind CSS", "FastAPI"], "domains": ["Full-Stack Development"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext04",
+    "raw": {
+      "title": "Backend Software Intern",
+      "company": "Cloudflare",
+      "location": "London, United Kingdom",
+      "description": "Build Go and Rust microservices with Docker, Kubernetes, and Redis."
+    },
+    "profile": {"skills": ["Python", "Docker"], "workAuthorization": {"India": "Citizen"}},
+    "expected": {"skills": ["Go", "Rust", "Docker", "Kubernetes", "Redis"], "domains": ["Backend Engineering"], "eligibilityGate": "FLAG"}
+  },
+  {
+    "id": "ext05",
+    "raw": {
+      "title": "AI/ML Research Intern",
+      "company": "OpenAI",
+      "location": "San Francisco, CA",
+      "description": "Research deep learning with PyTorch, Transformers, and Fine-tuning. Currently enrolled undergrad or masters students only."
+    },
+    "profile": {"academicYear": "Graduated Fresher", "skills": ["PyTorch", "Python"], "workAuthorization": {"USA": "Authorized"}},
+    "expected": {"skills": ["PyTorch", "Transformers", "Fine-tuning"], "domains": ["AI/ML Engineering", "Research Internships"], "eligibilityGate": "FLAG"}
+  },
+  {
+    "id": "ext06",
+    "raw": {
+      "title": "Data Analyst Intern",
+      "company": "Flipkart",
+      "location": "Mumbai, India",
+      "description": "Analyze marketplace telemetry using SQL, Python, NumPy, and Tableau dashboards."
+    },
+    "profile": {"skills": ["SQL", "Python", "NumPy"], "workAuthorization": {"India": "Citizen"}},
+    "expected": {"skills": ["SQL", "Python", "NumPy"], "domains": ["Data Science"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext07",
+    "raw": {
+      "title": "MLOps & Platform Intern",
+      "company": "Datadog",
+      "location": "Paris, France",
+      "description": "Deploy AWS, Terraform, Kubernetes, and CI/CD pipelines. Fluent in French required."
+    },
+    "profile": {"skills": ["Docker", "AWS", "Terraform"], "languages": [{"language": "English", "level": "Fluent"}], "workAuthorization": {"Europe": "Authorized"}},
+    "expected": {"skills": ["AWS", "Terraform", "Kubernetes", "CI/CD"], "domains": ["Other Tech"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext08",
+    "raw": {
+      "title": "Backend API Intern",
+      "company": "Razorpay",
+      "location": "Bangalore, India",
+      "description": "Write Python, Django, FastAPI, PostgreSQL, and Git services."
+    },
+    "profile": {"skills": ["Python", "FastAPI", "PostgreSQL"], "workAuthorization": {"India": "Citizen"}},
+    "expected": {"skills": ["Python", "Django", "FastAPI", "PostgreSQL", "Git"], "domains": ["Backend Engineering"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext09",
+    "raw": {
+      "title": "Computer Vision Intern",
+      "company": "Runway",
+      "location": "New York, NY",
+      "description": "Optimize PyTorch, Computer Vision, and CUDA inference pipelines."
+    },
+    "profile": {"skills": ["PyTorch", "Computer Vision"], "workAuthorization": {"USA": "Authorized"}},
+    "expected": {"skills": ["PyTorch", "Computer Vision", "CUDA"], "domains": ["AI/ML Engineering"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext10",
+    "raw": {
+      "title": "GenAI Agents Intern",
+      "company": "LangChain",
+      "location": "Remote",
+      "description": "Build open-source LangChain, LangGraph, RAG, and LLM agent evaluation tools in Python."
+    },
+    "profile": {"skills": ["Python", "LangChain", "RAG"], "workAuthorization": {}},
+    "expected": {"skills": ["LangChain", "LangGraph", "RAG", "LLM", "Python"], "domains": ["Generative AI", "Open-Source Internships"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext11",
+    "raw": {
+      "title": "Software Development Intern",
+      "company": "Atlassian",
+      "location": "Bengaluru, India",
+      "description": "Develop Java, Spring Boot, React, TypeScript, and AWS cloud services."
+    },
+    "profile": {"skills": ["React", "TypeScript", "Java"], "workAuthorization": {"India": "Citizen"}},
+    "expected": {"skills": ["Java", "Spring Boot", "React", "TypeScript", "AWS"], "domains": ["Software Development"], "eligibilityGate": "PASS"}
+  },
+  {
+    "id": "ext12",
+    "raw": {
+      "title": "Defense ML Engineering Intern",
+      "company": "Palantir",
+      "location": "Washington, DC",
+      "description": "Build Spark and TensorFlow models. Security clearance and US citizenship required."
+    },
+    "profile": {"skills": ["Python", "TensorFlow"], "workAuthorization": {"USA": "OPT"}},
+    "expected": {"skills": ["Spark", "TensorFlow"], "domains": ["AI/ML Engineering"], "eligibilityGate": "FAIL"}
+  }
+]
