@@ -151,7 +151,7 @@ def test_authenticated_endpoints_flow():
                 "query": "Data Scientist",
                 "regions": ["India", "Europe"],
                 "cities": ["Bangalore", "London"],
-                "sources": ["greenhouse"],
+                "sources": ["greenhouse", "himalayas", "jobicy", "remoteok", "wwr"],
             },
         )
         assert disc_res.status_code == 202

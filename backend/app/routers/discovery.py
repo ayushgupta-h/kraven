@@ -12,7 +12,18 @@ from app.security.rate_limiter import check_rate_limit
 
 router = APIRouter(prefix="/api/discover", tags=["discover"])
 
-SourceLiteral = Literal["firecrawl", "greenhouse", "lever", "ashby", "remotive", "arbeitnow"]
+SourceLiteral = Literal[
+    "firecrawl",
+    "greenhouse",
+    "lever",
+    "ashby",
+    "remotive",
+    "arbeitnow",
+    "himalayas",
+    "jobicy",
+    "remoteok",
+    "wwr",
+]
 
 
 class DiscoverBody(BaseModel):
@@ -22,7 +33,18 @@ class DiscoverBody(BaseModel):
     regions: list[str] = Field(default_factory=list)
     cities: list[str] = Field(default_factory=list)
     sources: list[SourceLiteral] = Field(
-        default_factory=lambda: ["greenhouse", "lever", "ashby", "remotive", "arbeitnow", "firecrawl"],
+        default_factory=lambda: [
+            "greenhouse",
+            "lever",
+            "ashby",
+            "remotive",
+            "arbeitnow",
+            "himalayas",
+            "jobicy",
+            "remoteok",
+            "wwr",
+            "firecrawl",
+        ],
         min_length=1,
     )
     customUrls: list[str] = Field(default_factory=list, max_length=6)

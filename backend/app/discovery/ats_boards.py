@@ -30,6 +30,12 @@ DEFAULT_GREENHOUSE_BOARDS = [
     {"token": "mongodb", "name": "MongoDB"},
     {"token": "okta", "name": "Okta"},
     {"token": "twilio", "name": "Twilio"},
+    {"token": "gitlab", "name": "GitLab"},
+    {"token": "airbnb", "name": "Airbnb"},
+    {"token": "dropbox", "name": "Dropbox"},
+    {"token": "pinterest", "name": "Pinterest"},
+    {"token": "brex", "name": "Brex"},
+    {"token": "vercel", "name": "Vercel"},
 ]
 
 
@@ -67,6 +73,11 @@ DEFAULT_ASHBY_BOARDS = [
     {"token": "replit", "name": "Replit"},
     {"token": "elevenlabs", "name": "ElevenLabs"},
     {"token": "runway", "name": "Runway"},
+    {"token": "supabase", "name": "Supabase"},
+    {"token": "modal", "name": "Modal"},
+    {"token": "langchain", "name": "LangChain"},
+    {"token": "notion", "name": "Notion"},
+    {"token": "pinecone", "name": "Pinecone"},
 ]
 
 

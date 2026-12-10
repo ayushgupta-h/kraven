@@ -23,7 +23,15 @@ from app.discovery.ats_boards import (
 )
 from app.discovery.classifier import classify_domains, classify_raw_internship, classify_region
 from app.discovery.firecrawl import crawl_career_url_via_firecrawl, search_internships_via_firecrawl
-from app.discovery.open_boards import fetch_arbeitnow_internships, fetch_remotive_internships
+from app.discovery.open_boards import (
+    fetch_arbeitnow_internships,
+    fetch_himalayas_opportunities,
+    fetch_jobicy_opportunities,
+    fetch_remoteok_opportunities,
+    fetch_remotive_internships,
+    fetch_wwr_opportunities,
+    try_fetch_custom_feed_url,
+)
 from app.guards.job_key import make_canonical_job_key
 from app.guards.robots_check import validate_public_url
 from app.security.logger import log_event
@@ -246,6 +254,14 @@ async def execute_discovery_pipeline(
             tasks.append(_safe_coro(fetch_remotive_internships(query, opportunity_type)))
         if "arbeitnow" in sources:
             tasks.append(_safe_coro(fetch_arbeitnow_internships(opportunity_type)))
+        if "himalayas" in sources:
+            tasks.append(_safe_coro(fetch_himalayas_opportunities(query, opportunity_type)))
+        if "jobicy" in sources:
+            tasks.append(_safe_coro(fetch_jobicy_opportunities(query, opportunity_type)))
+        if "remoteok" in sources:
+            tasks.append(_safe_coro(fetch_remoteok_opportunities(query, opportunity_type)))
+        if "wwr" in sources:
+            tasks.append(_safe_coro(fetch_wwr_opportunities(opportunity_type)))
 
         if tasks:
             batches = await asyncio.gather(*tasks)
@@ -265,14 +281,18 @@ async def execute_discovery_pipeline(
                 if handled:
                     collected.extend(ats_items)
                 else:
-                    fc_items, skipped_reason = await crawl_career_url_via_firecrawl(
-                        api_key=creds.firecrawlKey,
-                        career_url=raw_url,
-                        opportunity_type=opportunity_type,
-                    )
-                    if skipped_reason:
-                        warnings.append(skipped_reason)
-                    collected.extend(fc_items)
+                    feed_handled, feed_items = await try_fetch_custom_feed_url(raw_url, opportunity_type, query)
+                    if feed_handled:
+                        collected.extend(feed_items)
+                    else:
+                        fc_items, skipped_reason = await crawl_career_url_via_firecrawl(
+                            api_key=creds.firecrawlKey,
+                            career_url=raw_url,
+                            opportunity_type=opportunity_type,
+                        )
+                        if skipped_reason:
+                            warnings.append(skipped_reason)
+                        collected.extend(fc_items)
 
         if "firecrawl" in sources:
             if on_progress:

@@ -37,6 +37,10 @@ const SOURCES = [
   { id: "ashby", label: "Ashby ATS" },
   { id: "remotive", label: "Remotive Remote" },
   { id: "arbeitnow", label: "Arbeitnow EU/Global" },
+  { id: "himalayas", label: "Himalayas Remote" },
+  { id: "jobicy", label: "Jobicy Remote" },
+  { id: "remoteok", label: "RemoteOK" },
+  { id: "wwr", label: "We Work Remotely RSS" },
   { id: "firecrawl", label: "Firecrawl Web" },
 ] as const;
 
@@ -105,6 +109,10 @@ export default function DiscoverPage() {
     "ashby",
     "remotive",
     "arbeitnow",
+    "himalayas",
+    "jobicy",
+    "remoteok",
+    "wwr",
     "firecrawl",
   ]);
   const [customUrlsText, setCustomUrlsText] = useState("");
@@ -618,13 +626,13 @@ export default function DiscoverPage() {
 
               <div>
                 <label className="text-[11px] font-mono text-zinc-400 block mb-1.5">
-                  Custom Career / ATS URLs (one per line, robots.txt respected)
+                  Custom Career / ATS / RSS Feed URLs (one per line, robots.txt respected)
                 </label>
                 <textarea
                   rows={3}
                   value={customUrlsText}
                   onChange={(e) => setCustomUrlsText(e.target.value)}
-                  placeholder="https://boards.greenhouse.io/anthropic&#10;https://jobs.ashbyhq.com/openai"
+                  placeholder="https://boards.greenhouse.io/vercel&#10;https://jobs.ashbyhq.com/supabase&#10;https://weworkremotely.com/categories/remote-programming-jobs.rss"
                   className="glass-input w-full text-xs font-mono resize-none"
                 />
               </div>

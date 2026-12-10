@@ -271,3 +271,57 @@ def test_city_alias_matching():
     assert matches_city_filter("Global Transfer Team", "Operations Intern", "SF") is False
     assert matches_city_filter("Jaipur, Rajasthan", "Software Intern", "Jaipur") is True
 
+
+def test_parse_wwr_rss_feed_internships_and_jobs():
+    from app.discovery.open_boards import parse_rss_job_feed
+
+    sample_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0">
+      <channel>
+        <item>
+          <title>AcmeAI: Machine Learning Intern</title>
+          <link>https://weworkremotely.com/remote-jobs/acmeai-ml-intern</link>
+          <region>Anywhere in the World</region>
+          <category>Back-End Programming</category>
+          <description>Paid 12-week summer internship working with Python and PyTorch.</description>
+        </item>
+        <item>
+          <title>OrbitLabs: Senior Backend Engineer</title>
+          <link>https://weworkremotely.com/remote-jobs/orbitlabs-senior-backend</link>
+          <region>USA Only</region>
+          <category>Back-End Programming</category>
+          <description>Full-time engineering role building distributed APIs in Go and PostgreSQL.</description>
+        </item>
+        <item>
+          <title>BookCorp: Payroll Coordinator</title>
+          <link>https://weworkremotely.com/remote-jobs/bookcorp-payroll</link>
+          <region>USA Only</region>
+          <category>Finance</category>
+          <description>Full-time accounting role managing monthly payroll.</description>
+        </item>
+      </channel>
+    </rss>"""
+
+    internships = parse_rss_job_feed(
+        sample_xml,
+        source_name="We Work Remotely",
+        source_type="wwr",
+        default_url="https://weworkremotely.com/categories/remote-programming-jobs.rss",
+        opportunity_type="internship",
+    )
+    assert len(internships) == 1
+    assert internships[0]["company"] == "AcmeAI"
+    assert internships[0]["title"] == "Machine Learning Intern"
+    assert internships[0]["explicitWorkMode"] == "remote"
+
+    jobs = parse_rss_job_feed(
+        sample_xml,
+        source_name="We Work Remotely",
+        source_type="wwr",
+        default_url="https://weworkremotely.com/categories/remote-programming-jobs.rss",
+        opportunity_type="job",
+    )
+    assert len(jobs) == 1
+    assert jobs[0]["company"] == "OrbitLabs"
+    assert jobs[0]["title"] == "Senior Backend Engineer"
+
